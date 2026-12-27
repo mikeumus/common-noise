@@ -4,7 +4,7 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
-> **This is an early draft.** There is no public data yet. The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** One node, a Flipper Zero, is running, and [its data is public](https://github.com/mikeumus/common-noise-data). The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 
@@ -62,7 +62,7 @@ Software-defined radios, LoRaWAN gateways, ham radios, Wi-Fi cards and Bluetooth
 
 ## What it does with your data
 
-It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise.py` has no code for uploading. We're building [a public feed](feed/README.md), and sending to it will be your choice, with a separate program. It isn't open yet.
+It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise.py` has no code for uploading. We're building [a public feed](feed/README.md), and sending to it will be your choice, with a separate program. It isn't open yet. The first node's records are posted [on GitHub](https://github.com/mikeumus/common-noise-data) about every five minutes.
 
 | Kept | Thrown away |
 |---|---|

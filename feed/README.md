@@ -2,7 +2,7 @@
 
 A small server that takes each finished minute from a node and shows it to everyone straight away. [`server.py`](server.py) is one file with no dependencies.
 
-> **There is no public feed yet.** The code has been tested with one real node on a private server. An address will be added here when it opens.
+> **There is no public feed yet.** The code has been tested with one real node on a private server. An address will be added here when it opens. Until then, the first node's records are [on GitHub](https://github.com/mikeumus/common-noise-data), about five minutes behind.
 
 ## Read it
 
