@@ -1,0 +1,54 @@
+[
+ [
+  "roof",
+  "Somewhere near you, a small radio is listening. Most of what it hears was sent by no one. It's just noise."
+ ],
+ [
+  "mesh",
+  "Thousands of people run radios like this one. They pass messages from roof to roof, with no phone company, and no internet."
+ ],
+ [
+  "coins",
+  "Put a small computer next to one, with a source of noise of its own. Every second, read two hundred bits, and count the ones. It's like tossing two hundred coins."
+ ],
+ [
+  "globe",
+  "Now put many of those counters on one clock, and keep every count in a shared record, where later changes show."
+ ],
+ [
+  "map",
+  "That shared record could do three things. It could map radio noise, so we can see where the airwaves are getting crowded."
+ ],
+ [
+  "die",
+  "It could roll dice that nobody owns, and anybody can check."
+ ],
+ [
+  "test1",
+  "And it could test an old question fairly. Do random numbers shift when the world shares a moment?"
+ ],
+ [
+  "test2",
+  "One project reported that they do. We looked again at its data."
+ ],
+ [
+  "test3",
+  "The shift is there, in the time windows they chose."
+ ],
+ [
+  "test4",
+  "In six sets of windows chosen by other rules, it isn't."
+ ],
+ [
+  "why",
+  "We don't know why. The way to find out is new data, with the rules fixed before anyone looks."
+ ],
+ [
+  "join",
+  "If you have a mesh radio and a Raspberry Pi, joining takes one small program. No new firmware. It ignores your messages, and it sends nothing over the air."
+ ],
+ [
+  "end",
+  "Common Noise. Help us listen."
+ ]
+]

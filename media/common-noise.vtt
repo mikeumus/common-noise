@@ -1,0 +1,64 @@
+WEBVTT
+
+00:00:01.200 --> 00:00:04.128
+Somewhere near you, a small radio is listening.
+
+00:00:04.128 --> 00:00:07.741
+Most of what it hears was sent by no one. It's just noise.
+
+00:00:08.291 --> 00:00:11.179
+Thousands of people run radios like this one.
+
+00:00:11.179 --> 00:00:16.122
+They pass messages from roof to roof, with no phone company, and no internet.
+
+00:00:17.442 --> 00:00:21.612
+Put a small computer next to one, with a source of noise of its own.
+
+00:00:21.612 --> 00:00:25.047
+Every second, read two hundred bits, and count the ones.
+
+00:00:25.047 --> 00:00:27.255
+It's like tossing two hundred coins.
+
+00:00:28.442 --> 00:00:34.833
+Now put many of those counters on one clock, and keep every count in a shared record, where later changes show.
+
+00:00:35.942 --> 00:00:38.261
+That shared record could do three things.
+
+00:00:38.261 --> 00:00:42.729
+It could map radio noise, so we can see where the airwaves are getting crowded.
+
+00:00:43.733 --> 00:00:47.125
+It could roll dice that nobody owns, and anybody can check.
+
+00:00:48.442 --> 00:00:50.771
+And it could test an old question fairly.
+
+00:00:50.771 --> 00:00:53.895
+Do random numbers shift when the world shares a moment?
+
+00:00:54.445 --> 00:00:58.218
+One project reported that they do. We looked again at its data.
+
+00:00:58.768 --> 00:01:01.491
+The shift is there, in the time windows they chose.
+
+00:01:02.041 --> 00:01:05.593
+In six sets of windows chosen by other rules, it isn't.
+
+00:01:06.143 --> 00:01:07.201
+We don't know why.
+
+00:01:07.201 --> 00:01:11.553
+The way to find out is new data, with the rules fixed before anyone looks.
+
+00:01:12.958 --> 00:01:17.882
+If you have a mesh radio and a Raspberry Pi, joining takes one small program.
+
+00:01:17.882 --> 00:01:22.806
+No new firmware. It ignores your messages, and it sends nothing over the air.
+
+00:01:23.356 --> 00:01:25.170
+Common Noise. Help us listen.

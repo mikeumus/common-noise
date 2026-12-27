@@ -1,0 +1,25 @@
+name: tests
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - run: python -W ignore -m unittest test_common_noise -v
+      - run: python check.py
+      - name: What this machine has (information only)
+        run: python common_noise.py check
+      - name: Service file parses
+        run: |
+          sed "s/YOURUSER/$USER/g" common-noise.service > /tmp/common-noise.service
+          mkdir -p ~/common-noise ~/.common-noise && cp common_noise.py ~/common-noise/
+          systemd-analyze verify /tmp/common-noise.service

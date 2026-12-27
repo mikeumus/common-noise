@@ -1,0 +1,101 @@
+# Common Noise
+
+Common Noise is an open network of hardware random-number generators sitting beside mesh radios such as Meshtastic nodes. Each node counts random bits once a second, on the same clock, and keeps a record in which later changes show. With a radio attached, the same record also logs how noisy the airwaves are.
+
+**[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
+
+> **This is an early draft.** No nodes are running yet. The program's tests pass on Linux and macOS with simulated input, but it has never run on a real Raspberry Pi or with a real radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+
+## Join
+
+You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio on USB or on your network adds noise readings. It keeps its normal firmware, version 2.7.18 or newer.
+
+```sh
+mkdir -p ~/common-noise && cd ~/common-noise
+curl -fLO https://mikeumus.github.io/common-noise/common_noise.py
+
+python3 common_noise.py check    # what can this computer do? changes nothing
+python3 common_noise.py init     # makes a random node id
+
+# a Pi lets only admins read its generator; this gives your user access until the next reboot
+sudo chgrp "$(id -gn)" /dev/hwrng && sudo chmod g+r /dev/hwrng
+
+python3 common_noise.py run      # starts counting; Ctrl-C stops it
+```
+
+The program is [one file](common_noise.py) with no dependencies. Read it before you run it. To check your download, compare `sha256sum common_noise.py` with [`SHA256SUMS`](SHA256SUMS).
+
+**With a radio**, install the Meshtastic package first:
+
+```sh
+python3 -m venv ~/cn
+~/cn/bin/pip install meshtastic
+~/cn/bin/python common_noise.py run --radio usb     # or --radio tcp:HOST
+```
+
+**After 12 minutes**, open a second terminal and run `cd ~/common-noise && python3 common_noise.py health`. It says `ok` or names a fault. It never shows scores, so nobody is tempted to hunt for patterns by eye.
+
+**To keep it running after a reboot**, use [`common-noise.service`](common-noise.service). The steps are at the top of the file.
+
+**No Pi?** After `init`, `run --practice` works on any Mac or Linux computer. Practice data is marked and never counted.
+
+## What it does with your data
+
+It stays on your computer, in `~/.common-noise`, about 1 MB a day. The program has no code for uploading, and there is nowhere to send data yet. Once the first study's rules are public, there will be a way to contribute, and you can decide then.
+
+| Kept | Thrown away |
+|---|---|
+| Random counts, once a second | Messages |
+| Noise floor, channel use and uptime from your own radio | Positions and names |
+| A random node id, plus an area if you type one | Anything about other people's nodes |
+
+- **Your phone app may miss messages.** A radio hands each incoming message to one connected app. While `--radio` is on, that may be this program, which discards it. Use a second radio, or run without `--radio`.
+- **The Meshtastic library sees more than we keep.** It receives whatever your radio passes to a connected app. This program keeps three numbers and drops the rest.
+- **`--area` is optional.** It's exported with your data, so keep it as coarse as a country or city.
+
+## What a few small changes could unlock
+
+| | How | Status |
+|---|---|---|
+| **A map of radio noise** | Log the number the radio already measures | Built, untested on a real radio |
+| **Better places for nodes** | See which rooftops are noisy before you climb | Follows from the map |
+| **Dice nobody owns** | Each node seals a random number, then reveals it; the sum is a draw anyone can check | Design only. It needs a rule for nodes that refuse to reveal. Never use public randomness for passwords or keys |
+| **A fair test of an old question** | Publish the rules first, then look at the data once | Design only. No study is registered |
+| **Real noise for classrooms** | Hardware noise next to a control made from a public formula | Follows from the first nodes |
+
+## The old question
+
+From 1998 the Global Consciousness Project ran random generators around the world and reported that they shift during big shared events. We re-analysed its public data. In the time windows that project chose, the shift is there. In six other sets of windows, chosen by other rules, it isn't.
+
+We don't know why. [The evidence page](https://mikeumus.github.io/common-noise/evidence/) has the method, every number and the limits. New data, with the rules fixed before anyone looks, is how to find out. "Nothing there" would be a real answer. **Joining says nothing about what you believe.**
+
+## Radio noise is never the random source
+
+Nearby radios hear the same storms, machines and transmitters, so their noise rises and falls together for ordinary reasons. If that fed the random counts, it would look like a discovery. The counts come only from the computer's hardware generator, and the radio reading is stored beside them as a possible explanation.
+
+## The record
+
+One line of JSON a minute, in a file per UTC day:
+
+| Field | Meaning |
+|---|---|
+| `v`, `app` | Format version, and the first 12 characters of the program file's SHA-256 |
+| `node`, `seq`, `prev` | Node id, line number, and the SHA-256 of the line before |
+| `minute` | Unix time of the start of the minute |
+| `source` | The generator's driver name, or `practice` |
+| `clock` | `synced` if systemd reported a network-set clock at the start and end of the minute, otherwise `unknown` |
+| `ones` | 60 counts of ones in 200 bits; `null` marks a missed second |
+| `control` | 60 counts from a public formula that anyone can recompute |
+| `radio` | Latest noise floor, channel use and uptime, if a new reading arrived |
+
+- **Fresh bits:** the program throws away up to 2 KB before each count, because the chip and the kernel both keep a queue of older bits.
+- **The chain has a limit.** It shows damage and careless edits. It can't stop an owner rewriting the whole file, unless a copy or a timestamp exists somewhere else.
+- **Chips are closed designs.** The driver name is stored so that a faulty model can be found and left out.
+
+## Who runs this
+
+[@mikeumus](https://github.com/mikeumus) started Common Noise in December 2026. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome as [issues](https://github.com/mikeumus/common-noise/issues).
+
+Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise`. The film's source is in [`film/`](film).
+
+Common Noise is not affiliated with or endorsed by Meshtastic or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.

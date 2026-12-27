@@ -1,0 +1,8 @@
+# Common Noise
+
+> An open network of hardware random-number generators beside mesh radios. Early draft: no nodes are running yet, there is nowhere to upload data, and the network has no results.
+
+- [Instructions for AI agents](https://mikeumus.github.io/common-noise/AGENTS.md): how to help a person join, and what to ask them first
+- [The program](https://mikeumus.github.io/common-noise/common_noise.py): one Python file, no dependencies
+- [Evidence](https://mikeumus.github.io/common-noise/evidence/): method, numbers and limits of a re-analysis of Global Consciousness Project data
+- [Source](https://github.com/mikeumus/common-noise)

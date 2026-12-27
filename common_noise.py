@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Common Noise node: log a hardware random generator, once a second, beside a mesh radio.
+
+  common_noise.py check  [--json]                 what this computer can contribute; changes nothing
+  common_noise.py init   [--area "text"]          make a random node id (area is optional, coarse, typed by you)
+  common_noise.py run    [--radio usb|usb:PORT|tcp:HOST] [--raw] [--practice] [--minutes N]
+  common_noise.py verify [--json]                 check every record; exit 1 on damage
+  common_noise.py health [--json]                 uptime and gross faults only (no scores, on purpose)
+  common_noise.py export DIR                      copy records plus SHA256SUMS; sends nothing anywhere
+
+Each second: read 25 fresh bytes (200 bits) from /dev/hwrng and count the ones. Beside it, a CONTROL count is computed from a public
+formula, so anyone can recompute it: if an analysis finds an "effect" in the control, the analysis is wrong. One line is written a
+minute, and each line holds the sha256 of the line before it, so later edits show.
+
+It never uploads, never transmits by radio, and keeps only three numbers from the radio: noise floor, channel use and uptime, from
+your own node. Messages, positions, names and other people's nodes are ignored.
+Python 3.9+ on Linux or macOS, standard library only. --radio also needs the `meshtastic` package. Data folder: $COMMON_NOISE_DIR or ~/.common-noise
+"""
+import argparse, base64, hashlib, json, os, secrets, shutil, signal, sys, threading, time
+
+VERSION = 1
+BYTES = 25                                    # 200 bits a second
+STALE = 2048                                  # bytes thrown away first: the chip and the kernel both keep a queue of older bits
+HWRNG = os.environ.get("COMMON_NOISE_HWRNG", "/dev/hwrng")
+RNG_NAME = "/sys/class/misc/hw_random/rng_current"
+CLOCK = os.environ.get("COMMON_NOISE_CLOCK", "/run/systemd/timesync/synchronized")   # systemd makes this file once the clock is set from the network
+ROOT = os.environ.get("COMMON_NOISE_DIR", os.path.join(os.path.expanduser("~"), ".common-noise"))
+GENESIS = "0" * 64
+RADIO_KEEP = {"noiseFloor": "noise_dbm", "channelUtilization": "channel_pct", "uptimeSeconds": "uptime_s"}
+
+
+def ones(b):
+    return bin(int.from_bytes(b, "big")).count("1")
+
+
+def control(node, second):
+    """The public control: the first 25 bytes of sha256("common-noise/control/1|<node>|<unix second>"), ones counted."""
+    return ones(hashlib.sha256(("common-noise/control/1|%s|%d" % (node, second)).encode()).digest()[:BYTES])
+
+
+def config():
+    try:
+        with open(os.path.join(ROOT, "node.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):             # missing, or left empty by a power cut
+        return None
+
+
+def clock():
+    return "synced" if os.path.exists(CLOCK) else "unknown"
+
+
+def rng_name():
+    try:
+        with open(RNG_NAME) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+# ---------------------------------------------------------------- radio (optional)
+def radio_fields(packet, my_num):
+    """Keep three numbers from OUR OWN node's local statistics; None for every other packet."""
+    if not my_num or packet.get("from") != my_num:
+        return None
+    s = packet.get("decoded", {}).get("telemetry", {}).get("localStats")
+    if not isinstance(s, dict):
+        return None
+    out = {name: s[key] for key, name in RADIO_KEEP.items() if isinstance(s.get(key), (int, float))}
+    if not out.get("noise_dbm"):              # 0 means the radio did not measure one
+        out.pop("noise_dbm", None)
+    return out or None
+
+
+class Radio:
+    """Connects in the background and keeps trying, so a missing or unplugged radio never holds up the counting."""
+    RETRY = 60
+
+    def __init__(self, spec):
+        self.kind, _, self.where = spec.partition(":")
+        if self.kind not in ("usb", "tcp") or (self.kind == "tcp" and not self.where):
+            sys.exit("--radio takes usb, usb:PORT or tcp:HOST")
+        try:
+            from pubsub import pub            # installed with meshtastic
+            import meshtastic.serial_interface, meshtastic.tcp_interface
+        except ImportError:
+            sys.exit("--radio needs the Meshtastic package: python3 -m venv ~/cn && ~/cn/bin/pip install meshtastic, then use ~/cn/bin/python")
+        self.serial, self.tcp = meshtastic.serial_interface.SerialInterface, meshtastic.tcp_interface.TCPInterface
+        self.latest, self.iface, self.lock, self.lost = None, None, threading.Lock(), threading.Event()
+        pub.subscribe(self.on_packet, "meshtastic.receive.telemetry")
+        pub.subscribe(self.on_lost, "meshtastic.connection.lost")
+        threading.Thread(target=self.keep, daemon=True).start()
+
+    def connect(self):
+        # noNodes: ask the radio not to send its list of other people's nodes
+        i = self.serial(devPath=self.where or None, noNodes=True) if self.kind == "usb" else self.tcp(hostname=self.where, noNodes=True)
+        if getattr(i, "myInfo", None) is None:   # the library returns quietly when it finds no radio
+            raise OSError("no radio found")
+        return i
+
+    def keep(self):
+        while True:
+            self.lost.clear()
+            try:
+                self.iface = self.connect()
+                print("radio connected; its first noise reading can take 15 minutes", flush=True)
+                self.lost.wait()
+                why = "connection lost"
+                self.iface.close()
+            except (Exception, SystemExit) as e:  # the library exits the program on some errors; counting must go on
+                why = str(e) or type(e).__name__
+            self.iface = None
+            print("radio: %s. Counting goes on; trying again in %d s" % (why, self.RETRY), flush=True)
+            time.sleep(self.RETRY)
+
+    def on_lost(self, interface):
+        if interface is self.iface:
+            self.lost.set()
+
+    def on_packet(self, packet, interface):
+        f = radio_fields(packet, getattr(getattr(interface, "myInfo", None), "my_node_num", None))
+        if f:
+            with self.lock:
+                self.latest = dict(f, t=int(time.time()))
+
+    def take(self):
+        with self.lock:
+            v, self.latest = self.latest, None
+        return v or {}
+
+
+# ---------------------------------------------------------------- records
+def files():
+    d = os.path.join(ROOT, "data")
+    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".jsonl")] if os.path.isdir(d) else []
+
+
+def lines():
+    for p in files():
+        with open(p, "rb") as f:
+            for i, raw in enumerate(f, 1):
+                yield os.path.basename(p), i, raw.rstrip(b"\n")
+
+
+def head():
+    h, seq = GENESIS, 0
+    for _, _, raw in lines():
+        h, seq = hashlib.sha256(raw).hexdigest(), seq + 1
+    return h, seq
+
+
+def recover():
+    """A power cut can leave half a line at the end. It was never a finished record: move it aside so the chain goes on."""
+    for p in files()[-1:]:
+        with open(p, "rb") as f:
+            b = f.read()
+        cut = b.rfind(b"\n") + 1
+        if cut < len(b):
+            with open(os.path.join(ROOT, "torn-%d.bin" % time.time()), "wb") as f:
+                f.write(b[cut:])
+            os.truncate(p, cut)
+            print("the last line was cut short, probably by a power cut; moved it to a torn-*.bin file", flush=True)
+
+
+def write(rec):
+    d = os.path.join(ROOT, "data")
+    os.makedirs(d, exist_ok=True)
+    line = json.dumps(rec, sort_keys=True, separators=(",", ":")).encode()
+    # A Pi has no clock of its own and can wake up in the past. Never go back to an older file, or the chain would be out of order.
+    name = max([time.strftime("%Y-%m-%d", time.gmtime(rec["minute"])) + ".jsonl"] + [os.path.basename(p) for p in files()[-1:]])
+    with open(os.path.join(d, name), "ab") as f:
+        f.write(line + b"\n"); f.flush(); os.fsync(f.fileno())
+    return hashlib.sha256(line).hexdigest()
+
+
+def run(a):
+    cfg = config() or sys.exit("run `init` first")
+    if a.practice:
+        read, source = (lambda: os.urandom(BYTES)), "practice"
+    else:
+        try:
+            dev = open(HWRNG, "rb", buffering=0)
+        except OSError as e:
+            sys.exit("cannot read %s (%s). Run `check` for what to do, or try --practice." % (HWRNG, e.strerror))
+
+        def read():
+            try:
+                end = time.monotonic() + .2   # slow generators make bits on request and have no queue worth emptying
+                for _ in range(STALE // 64):
+                    dev.read(64)
+                    if time.monotonic() > end:
+                        break
+                return dev.read(BYTES)
+            except OSError:
+                return None                   # a gap, not a crash
+        source = "hwrng:" + (rng_name() or "unknown")
+    import fcntl
+    lock = open(os.path.join(ROOT, ".lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("already running")
+    radio = Radio(a.radio) if a.radio else None
+    recover()
+    with open(os.path.abspath(__file__), "rb") as f:
+        app = hashlib.sha256(f.read()).hexdigest()[:12]   # which version of this program wrote the line
+    prev, seq = head()
+    stopping = threading.Event()              # only a flag: stopping in the middle of a write would break the chain
+    def stop(*_):
+        stopping.set()
+    for sig in (signal.SIGINT, signal.SIGTERM):   # shells start background jobs with SIGINT ignored, so set both by hand
+        signal.signal(sig, stop)
+    print("logging as %s from %s; Ctrl-C stops cleanly" % (cfg["node"], source), flush=True)
+    minute, hw, raw, done, began = None, None, None, 0, "unknown"
+
+    def flush():
+        nonlocal prev, seq, done
+        rec = dict(v=VERSION, node=cfg["node"], seq=seq + 1, prev=prev, minute=minute, source=source, app=app, clock="synced" if began == clock() == "synced" else "unknown",
+                   ones=hw, control=[control(cfg["node"], minute + i) for i in range(60)], radio=radio.take() if radio else None)
+        if a.raw:
+            rec["raw"] = [None if b is None else base64.b64encode(b).decode() for b in raw]
+        prev, seq, done = write(rec), seq + 1, done + 1
+
+    while True:
+        now = time.time()
+        time.sleep(max(0.0, int(now) + 1 - now))           # wake just after each UTC second begins
+        if stopping.is_set():
+            break
+        s = int(time.time()); m = s - s % 60
+        if m != minute:
+            if minute is not None:
+                flush()
+                if a.minutes and done >= a.minutes:
+                    return 0
+            minute, hw, raw, began = m, [None] * 60, [None] * 60, clock()
+        if hw[s - m] is not None:                          # the clock was nudged back; keep the first count
+            continue
+        b = read()
+        if b and len(b) == BYTES:                          # a short or empty read stays a gap; nothing is made up
+            hw[s - m], raw[s - m] = ones(b), b
+    if minute is not None and any(x is not None for x in hw):
+        flush()
+    print("\nstopped; %d minutes written" % done, flush=True)
+    if radio and radio.iface:
+        t = threading.Thread(target=radio.iface.close, daemon=True); t.start(); t.join(3)
+    return 0
+
+
+def verify():
+    prev, seq, problems = GENESIS, 0, []
+    st = dict(minutes=0, practice_minutes=0, seconds=0, missing_seconds=0, radio_readings=0, clock_synced_minutes=0, first=None, last=None)
+    seen = set()
+    for f, i, raw in lines():
+        seq += 1; at = "%s:%d " % (f, i)
+        try:
+            r = json.loads(raw)
+            if r["prev"] != prev: problems.append(at + "chain break")
+            if r["seq"] != seq: problems.append(at + "sequence %s, expected %d" % (r["seq"], seq))
+            if r["minute"] in seen and seen: st["repeated_minutes"] = st.get("repeated_minutes", 0) + 1   # a restart inside one minute
+            seen.add(r["minute"])
+            if len(r["ones"]) != 60 or any(x is not None and not 0 <= x <= 200 for x in r["ones"]): problems.append(at + "bad counts")
+            if r["control"] != [control(r["node"], r["minute"] + k) for k in range(60)]: problems.append(at + "control does not match its formula")
+            if r.get("raw") and [None if b is None else ones(base64.b64decode(b)) for b in r["raw"]] != r["ones"]: problems.append(at + "raw bits do not match counts")
+            got = sum(x is not None for x in r["ones"])
+            st["minutes"] += 1; st["practice_minutes"] += r["source"] == "practice"; st["seconds"] += got; st["missing_seconds"] += 60 - got
+            st["clock_synced_minutes"] += r.get("clock") == "synced"
+            st["radio_readings"] += bool(r.get("radio")); st["first"] = st["first"] or r["minute"]; st["last"] = r["minute"]
+        except (ValueError, KeyError, TypeError) as e:
+            problems.append(at + "unreadable (%s)" % type(e).__name__)
+        prev = hashlib.sha256(raw).hexdigest()
+    return problems, dict(st, head=prev)
+
+
+def health():
+    """Uptime and faults that no working generator shows. Scores are left out so nobody goes looking for patterns by eye."""
+    problems, st = verify()
+    c, stuck, last, faults, radio, seen = [], 0, None, [], "off", None
+    for _, _, raw in lines():
+        try:
+            rec = json.loads(raw); vals = [x for x in rec["ones"] if x is not None]
+        except (ValueError, KeyError, TypeError):
+            continue
+        r = rec.get("radio"); seen = rec["minute"] if r else seen
+        radio = "off" if r is None else "no reading yet (they come every 15 minutes)" if seen is None else "last reading %d minutes before the last record" % ((rec["minute"] - seen) // 60)
+        for x in vals:
+            stuck = stuck + 1 if x == last else 1
+            last = x
+            if stuck == 12: faults.append("same count 12 seconds in a row")
+        c += vals
+    if st["minutes"] > 1 and not vals:
+        faults.append("the generator gave nothing in the last minute")
+    if len(c) >= 600:
+        mean = sum(c) / len(c); var = sum((x - mean) ** 2 for x in c) / len(c)
+        if abs(mean - 100) > 1: faults.append("counts are strongly biased")
+        if not 35 < var < 70: faults.append("spread is far from a fair coin's")
+    return dict(st, chain="intact" if not problems else "%d problems" % len(problems), radio=radio, faults=sorted(set(faults)),
+                verdict="attention" if problems or faults else "ok" if len(c) >= 600 else "too early (needs 10 minutes)")
+
+
+def check():
+    out = dict(python="%d.%d" % sys.version_info[:2], hwrng=os.path.exists(HWRNG), hwrng_driver=rng_name(), hwrng_readable=False, clock=clock(), node=(config() or {}).get("node"))
+    denied = False
+    if out["hwrng"]:
+        try:
+            with open(HWRNG, "rb", buffering=0) as f:
+                out["hwrng_readable"] = len(f.read(BYTES)) == BYTES
+        except OSError as e:
+            denied = isinstance(e, PermissionError)
+    try:
+        import meshtastic; out["meshtastic_package"] = True
+    except ImportError:
+        out["meshtastic_package"] = False
+    out["next"] = ("no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. `init` then `run --practice` lets you try the program" if not out["hwrng"]
+                   else "give your user read access until the next reboot:  sudo chgrp \"$(id -gn)\" /dev/hwrng && sudo chmod g+r /dev/hwrng" if denied
+                   else "the generator is there but gives no data; its driver may not be working on this computer" if not out["hwrng_readable"]
+                   else "init" if not out["node"] else "run")
+    return out
+
+
+def export(dest):
+    problems, st = verify()
+    if problems:
+        sys.exit("not exported: %d problems, run `verify`" % len(problems))
+    if not files():
+        sys.exit("nothing recorded yet")
+    os.makedirs(dest, exist_ok=True)
+    names = [shutil.copy2(p, dest) for p in files()] + [shutil.copy2(os.path.join(ROOT, "node.json"), dest)]
+    with open(os.path.join(dest, "SHA256SUMS"), "w") as o:
+        for n in names:
+            with open(n, "rb") as f:
+                o.write("%s  %s\n" % (hashlib.sha256(f.read()).hexdigest(), os.path.basename(n)))
+    print("exported %d files to %s%s. Nothing was sent anywhere." % (len(names), dest, " (includes practice data, which does not count)" if st["practice_minutes"] else ""))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = p.add_subparsers(dest="cmd", required=True)
+    for c in ("check", "verify", "health"):
+        s.add_parser(c).add_argument("--json", action="store_true")
+    s.add_parser("init").add_argument("--area", default="", help="optional and coarse, such as a country or city; it is exported with your data")
+    r = s.add_parser("run")
+    r.add_argument("--radio"); r.add_argument("--raw", action="store_true"); r.add_argument("--practice", action="store_true"); r.add_argument("--minutes", type=int, default=0)
+    s.add_parser("export").add_argument("dir")
+    a = p.parse_args(argv)
+    if a.cmd == "run":
+        return run(a)
+    if a.cmd == "export":
+        return export(a.dir)
+    if a.cmd == "init":
+        if config():
+            sys.exit("already set up as %s" % config()["node"])
+        os.makedirs(ROOT, mode=0o700, exist_ok=True)
+        p = os.path.join(ROOT, "node.json")
+        with open(p + ".new", "w") as f:
+            json.dump(dict(v=VERSION, node="cn-" + secrets.token_hex(4), area=a.area.strip()[:60], created=int(time.time())), f, indent=1); f.flush(); os.fsync(f.fileno())
+        os.replace(p + ".new", p)
+        print("node id %s (random, not linked to you or your radio)" % config()["node"])
+        return 0
+    if a.cmd == "verify":
+        problems, st = verify(); out = dict(st, problems=problems[:20], problem_count=len(problems)); rc = 1 if problems else 0
+    else:
+        out = check() if a.cmd == "check" else health(); rc = 0
+    if a.json:
+        print(json.dumps(out))
+    else:
+        for k, v in out.items():
+            print("%-18s %s" % (k, v))
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

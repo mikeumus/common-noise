@@ -1,0 +1,155 @@
+"""Run: python3 -m unittest test_common_noise -v   (offline, no hardware)"""
+import contextlib, importlib, io, json, os, signal, subprocess, sys, tempfile, time, types, unittest
+from unittest import mock
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(); self.dev = os.path.join(self.tmp, "hwrng")
+        with open(self.dev, "wb") as f: f.write(os.urandom(1 << 21))
+        os.environ.update(COMMON_NOISE_DIR=os.path.join(self.tmp, "d"), COMMON_NOISE_HWRNG=self.dev)
+        import common_noise; self.c = importlib.reload(common_noise)
+
+    def cli(self, *a):
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o): rc = self.c.main(list(a))
+        return rc, o.getvalue()
+
+    def run_minutes(self, n, *extra, start=1_800_000_000 - 1_800_000_000 % 60):
+        """Run the real loop on a fake clock."""
+        t = [float(start) + .2]
+        def sleep(s): t[0] += s + 1e-3
+        with mock.patch.object(self.c.time, "time", lambda: t[0]), mock.patch.object(self.c.time, "sleep", sleep):
+            return self.cli("run", "--minutes", str(n), *extra)
+
+    def test_full_path(self):
+        self.assertEqual(json.loads(self.cli("check", "--json")[1])["next"], "init")
+        self.cli("init", "--area", "Testland"); self.assertEqual(self.run_minutes(12)[0], 0)
+        rc, o = self.cli("verify", "--json"); v = json.loads(o)
+        self.assertEqual((rc, v["minutes"], v["problem_count"]), (0, 12, 0)); self.assertGreaterEqual(v["seconds"], 12 * 60 - 1)
+        self.assertEqual(json.loads(self.cli("health", "--json")[1])["verdict"], "ok")
+        out = os.path.join(self.tmp, "x"); self.cli("export", out); self.assertIn("SHA256SUMS", os.listdir(out))
+
+    def test_restart_continues_the_chain_and_raw_matches(self):
+        self.cli("init"); self.run_minutes(2, "--raw"); self.run_minutes(2, "--raw", start=1_800_000_600)
+        self.assertEqual(json.loads(self.cli("verify", "--json")[1])["minutes"], 4); self.assertEqual(self.cli("verify")[0], 0)
+
+    def test_any_edit_is_caught(self):
+        self.cli("init"); self.run_minutes(3); p = self.c.files()[0]
+        L = open(p).read().splitlines(); r = json.loads(L[1]); r["ones"][5] = 150
+        L[1] = json.dumps(r, sort_keys=True, separators=(",", ":")); open(p, "w").write("\n".join(L) + "\n")
+        self.assertEqual(self.cli("verify")[0], 1)
+        with self.assertRaises(SystemExit): self.cli("export", os.path.join(self.tmp, "y"))
+
+    def test_a_dead_generator_is_flagged_and_gaps_stay_gaps(self):
+        with open(self.dev, "wb") as f: f.write(b"\0" * (2048 + 25) * 700)
+        self.cli("init"); self.run_minutes(13)
+        h = json.loads(self.cli("health", "--json")[1]); self.assertEqual(h["verdict"], "attention"); self.assertGreater(h["missing_seconds"], 0)
+
+    def test_a_background_node_stops_cleanly_on_either_signal(self):
+        self.cli("init")
+        for n, sig in enumerate((signal.SIGINT, signal.SIGTERM), 1):
+            p = subprocess.Popen([sys.executable, self.c.__file__, "run", "--practice"], stdout=subprocess.PIPE, text=True,
+                                 preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))   # what a shell does to `cmd &`
+            p.stdout.readline(); time.sleep(2.3); p.send_signal(sig); out, _ = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, 0); self.assertIn("stopped", out)
+        v = json.loads(self.cli("verify", "--json")[1]); self.assertEqual(v["problem_count"], 0); self.assertGreaterEqual(v["seconds"], 2)
+
+    def test_practice_is_marked(self):
+        self.cli("init"); self.run_minutes(1, "--practice"); self.assertEqual(json.loads(self.cli("verify", "--json")[1])["practice_minutes"], 1)
+
+    def test_radio_keeps_three_numbers_from_our_own_node_only(self):
+        s = {"noiseFloor": -97, "channelUtilization": 3.5, "uptimeSeconds": 9, "numOnlineNodes": 4}
+        pk = lambda frm, **d: {"from": frm, "decoded": d}
+        self.assertEqual(self.c.radio_fields(pk(7, telemetry={"localStats": s}), 7), {"noise_dbm": -97, "channel_pct": 3.5, "uptime_s": 9})
+        for other in (pk(8, telemetry={"localStats": s}), pk(7, text="hello"), pk(7, position={"latitude": 1.0}), pk(7, telemetry={"deviceMetrics": {}}), {}):
+            self.assertIsNone(self.c.radio_fields(other, 7))
+        self.assertIsNone(self.c.radio_fields(pk(7, telemetry={"localStats": s}), None))
+
+    def test_clock_state_is_recorded(self):
+        self.cli("init"); self.c.CLOCK = self.dev; self.run_minutes(1); self.c.CLOCK = "/nonexistent"; self.run_minutes(1, start=1_800_000_600)
+        self.assertEqual(json.loads(self.cli("verify", "--json")[1])["clock_synced_minutes"], 1)
+
+    def test_power_cut_mid_line_does_not_break_the_chain(self):
+        self.cli("init"); self.run_minutes(2)
+        with open(self.c.files()[-1], "ab") as f: f.write(b'{"app":"half a li')
+        self.assertEqual(self.cli("verify")[0], 1)
+        self.run_minutes(2, start=1_800_000_600)
+        v = json.loads(self.cli("verify", "--json")[1]); self.assertEqual((v["minutes"], v["problem_count"]), (4, 0))
+        self.assertTrue([f for f in os.listdir(self.c.ROOT) if f.startswith("torn-")])
+
+    def test_waking_up_in_the_past_keeps_the_chain_in_order(self):
+        self.cli("init"); self.run_minutes(2); self.run_minutes(2, start=1_800_000_000 - 3 * 86400); self.run_minutes(1, start=1_800_000_000 + 86400)
+        self.assertEqual(json.loads(self.cli("verify", "--json")[1])["problem_count"], 0); self.assertEqual(len(self.c.files()), 2)
+
+    def test_older_bits_are_thrown_away(self):
+        with open(self.dev, "wb") as f: f.write((b"\0" * 2048 + b"\xff" * 25) * 70)
+        self.cli("init"); self.run_minutes(1)
+        self.assertEqual({x for x in json.loads(open(self.c.files()[0]).readline())["ones"] if x is not None}, {200})
+
+    def test_a_clock_nudged_back_does_not_overwrite_a_count(self):
+        self.cli("init"); T = 1_800_000_000; t = iter([T + .2, T + 1, T + 1.1, T + 1.9, T + 1.95, T + 2, T + 59.5, T + 60, T + 60.1, T + 61] + [T + 120] * 9); reads = []
+        with mock.patch.object(self.c.time, "time", lambda: next(t)), mock.patch.object(self.c.time, "sleep", lambda s: None), \
+             mock.patch.object(self.c.os, "urandom", lambda n: (reads.append(1), bytes([255 if len(reads) == 1 else 0]) * n)[1]):
+            self.cli("run", "--practice", "--minutes", "1")
+        r = json.loads(open(self.c.files()[0]).readline())["ones"]; self.assertEqual((r[1], r[2]), (200, 0))
+
+    def test_stopping_during_a_write_keeps_the_chain(self):
+        self.cli("init"); real, hits = os.fsync, []
+        def fsync(fd):
+            real(fd); hits.append(1)
+            if len(hits) == 1: os.kill(os.getpid(), signal.SIGTERM)
+        with mock.patch.object(self.c.os, "fsync", fsync): self.run_minutes(3, "--practice")
+        v = json.loads(self.cli("verify", "--json")[1]); self.assertEqual((v["problem_count"], v.get("repeated_minutes", 0)), (0, 0)); self.assertEqual(v["minutes"], 2)
+
+    def test_a_clock_fixed_mid_minute_is_not_called_synced(self):
+        self.cli("init"); fixed = 1_800_000_000 + 30
+        with mock.patch.object(self.c, "clock", lambda: "synced" if self.c.time.time() >= fixed else "unknown"): self.run_minutes(2)
+        self.assertEqual([json.loads(l)["clock"] for l in open(self.c.files()[0])], ["unknown", "synced"])
+
+    def test_empty_node_file_and_silent_generator(self):
+        os.makedirs(self.c.ROOT); open(os.path.join(self.c.ROOT, "node.json"), "w").close(); open(self.dev, "w").close()
+        self.assertIn("gives no data", json.loads(self.cli("check", "--json")[1])["next"]); self.assertEqual(self.cli("init")[0], 0)
+        os.chmod(self.dev, 0)
+        if os.geteuid(): self.assertIn("chgrp", json.loads(self.cli("check", "--json")[1])["next"])
+
+    def test_a_damaged_line_is_reported_not_a_crash(self):
+        self.cli("init"); self.run_minutes(1)
+        with open(self.c.files()[-1], "a") as f: f.write('[1, 2]\n{"ones": null}\nnot json\n')
+        self.assertEqual(self.cli("verify")[0], 1); self.assertEqual(json.loads(self.cli("health", "--json")[1])["verdict"], "attention")
+
+    def test_radio_missing_then_found_then_unplugged(self):
+        subs, made = {}, []
+        class Iface:
+            def __init__(self, devPath=None, noNodes=False):
+                made.append(noNodes); self.closed = False
+                self.myInfo = None if len(made) == 1 else types.SimpleNamespace(my_node_num=7)
+                if len(made) == 2: sys.exit(1)              # what the library does when it finds two radios
+            def close(self): self.closed = True
+        mod = lambda n, **k: (lambda m: (m.__dict__.update(k), m)[1])(types.ModuleType(n))
+        ser, tcp = mod("meshtastic.serial_interface", SerialInterface=Iface), mod("meshtastic.tcp_interface", TCPInterface=Iface)
+        fake = {"pubsub": mod("pubsub", pub=types.SimpleNamespace(subscribe=lambda f, topic: subs.__setitem__(topic, f))),
+                "meshtastic": mod("meshtastic", serial_interface=ser, tcp_interface=tcp), "meshtastic.serial_interface": ser, "meshtastic.tcp_interface": tcp}
+        def until(f):
+            for _ in range(300):
+                if f(): return
+                time.sleep(.01)
+            self.fail("timed out")
+        with mock.patch.dict(sys.modules, fake), mock.patch.object(self.c.Radio, "RETRY", .02), contextlib.redirect_stdout(io.StringIO()):
+            r = self.c.Radio("usb"); until(lambda: r.iface); first = r.iface; self.assertEqual(len(made), 3); self.assertTrue(all(made))
+            self.assertEqual(r.take(), {})
+            subs["meshtastic.receive.telemetry"]({"from": 7, "decoded": {"telemetry": {"localStats": {"noiseFloor": -99}}}}, first)
+            self.assertEqual(r.take()["noise_dbm"], -99)
+            subs["meshtastic.connection.lost"](first); until(lambda: r.iface and r.iface is not first); self.assertTrue(first.closed)
+
+    def test_control_is_public_and_fixed(self):
+        self.assertEqual(self.c.control("cn-00000000", 1800000000), self.c.control("cn-00000000", 1800000000))
+        x = [self.c.control("cn-00000000", i) for i in range(20000)]; self.assertAlmostEqual(sum(x) / len(x), 100, delta=.3)
+
+    def test_the_program_has_no_way_to_send(self):
+        src = open(self.c.__file__).read()
+        for bad in ("urllib", "requests", "http", "import socket", "sendText", "sendData", "sendPosition"): self.assertNotIn(bad, src)
+
+
+if __name__ == "__main__":
+    unittest.main()

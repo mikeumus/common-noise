@@ -1,0 +1,24 @@
+name: I ran a node
+description: It worked, or mostly worked
+labels: [node]
+body:
+  - type: markdown
+    attributes:
+      value: "This is public. Please leave out your node id, your location, your data files, and anything you noticed in the counts."
+  - type: input
+    id: computer
+    attributes: {label: Computer and system, placeholder: "Raspberry Pi 5, Raspberry Pi OS Trixie"}
+    validations: {required: true}
+  - type: input
+    id: driver
+    attributes: {label: "`hwrng_driver` from `check`", placeholder: "iproc-rng200"}
+  - type: input
+    id: radio
+    attributes: {label: Radio and firmware, placeholder: "Heltec V3, 2.7.26, on USB. Or: none"}
+  - type: textarea
+    id: health
+    attributes: {label: "`verdict`, `faults` and `radio` from `health`, and how long it ran"}
+    validations: {required: true}
+  - type: textarea
+    id: notes
+    attributes: {label: "Anything confusing or missing?"}

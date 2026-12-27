@@ -1,0 +1,29 @@
+# Keeps a node running after a reboot. Untested on real hardware so far.
+#   1. run `python3 common_noise.py init` as your normal user first
+#   2. replace YOURUSER below (5 places)
+#   3. sudo cp common-noise.service /etc/systemd/system/ && sudo systemctl enable --now common-noise
+#   4. see what it says:  journalctl -u common-noise -n 20
+# With a radio, change ExecStart to:
+#   /home/YOURUSER/cn/bin/python /home/YOURUSER/common-noise/common_noise.py run --radio usb
+# and check that your user is in the "dialout" group, which may use USB serial ports.
+[Unit]
+Description=Common Noise node
+After=time-sync.target
+Wants=time-sync.target
+
+[Service]
+User=YOURUSER
+Environment=COMMON_NOISE_DIR=/home/YOURUSER/.common-noise
+# "+" runs these two lines as root: they let your user's group read the generator
+ExecStartPre=+/bin/chgrp YOURUSER /dev/hwrng
+ExecStartPre=+/bin/chmod g+r /dev/hwrng
+ExecStart=/usr/bin/python3 /home/YOURUSER/common-noise/common_noise.py run
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/YOURUSER/.common-noise
+
+[Install]
+WantedBy=multi-user.target
