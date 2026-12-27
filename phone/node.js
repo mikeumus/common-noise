@@ -176,7 +176,9 @@ function page() {
 
   // ---- storage: one row a line, keyed by line number. add() refuses a number that is taken, so two tabs can't fork the chain
   const done = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  // Safari can close the connection while the page is in the background, so every task opens a new one, and write() tries again
   async function open() {
+    try { db?.close(); } catch {}
     const r = indexedDB.open("common-noise-phone", 1);
     r.onupgradeneeded = () => { r.result.createObjectStore("lines", { keyPath: "seq" }); r.result.createObjectStore("meta"); };
     db = await done(r);
@@ -185,7 +187,8 @@ function page() {
   const store = (name, mode = "readonly") => db.transaction(name, mode).objectStore(name);
   // A page that is closing may not get to finish a database write, so its last line is also put here, and picked up next time
   const spare = { key: "common-noise-phone-last", put(x) { try { localStorage.setItem(this.key, dump(x)); } catch {} }, get() { try { return JSON.parse(localStorage.getItem(this.key)); } catch { return null; } }, drop() { try { localStorage.removeItem(this.key); } catch {} } };
-  async function load(alone) {              // carry on from the last saved line. alone: we hold the lock, so the spare line may be added
+  async function load(alone) {
+    await open();                           // carry on from the last saved line. alone: we hold the lock, so the spare line may be added
     const c = await done(store("lines").openCursor(null, "prev"));
     prev = c ? sha256(c.value.line) : GENESIS; seq = c ? c.value.seq : 0;
     if (alone) {
@@ -199,11 +202,24 @@ function page() {
     tally();
   }
   function save(r, closing) {
-    const line = dump(r), t = db.transaction("lines", "readwrite", { durability: "strict" }), none = r.ones.every(x => x === null);
-    t.objectStore("lines").add({ seq: r.seq, line, empty: none });
-    if (closing) { spare.put({ seq: r.seq, line, empty: none }); t.oncomplete = () => spare.drop(); }
+    const line = dump(r), none = r.ones.every(x => x === null), x = { seq: r.seq, line, empty: none };
+    if (closing) spare.put(x);
     prev = sha256(line); seq = r.seq; kept++; empty += none; tally();
-    t.onabort = () => { rec = null; stop("Couldn’t save the last minute, so recording stopped. The phone may be out of space, or another tab may be recording."); load(); };
+    write(x);
+  }
+  async function write(x, again) {
+    try {
+      const t = db.transaction("lines", "readwrite", { durability: "strict" });
+      t.objectStore("lines").add(x);
+      await new Promise((ok, no) => { t.oncomplete = ok; t.onabort = () => no(t.error || new Error("closed")); });
+      if (spare.get()?.seq === x.seq) spare.drop();
+    } catch (e) {
+      if (!again && !["ConstraintError", "QuotaExceededError"].includes(e.name)) {
+        spare.put(x);                       // safe there until the second try works
+        try { await open(); return await write(x, true); } catch {}
+      }
+      rec = null; stop("Couldn’t save the last minute, so recording stopped. The phone may be out of space, or another tab may be recording."); load().catch(() => {});
+    }
   }
 
   // ---- seconds and minutes
@@ -307,7 +323,7 @@ function page() {
       say("Starting. The first count takes a second or two.");
     } catch (e) {
       const known = { NotAllowedError: "The camera wasn’t allowed. You can change that in the browser’s settings for this page.", NotFoundError: "No camera was found.", NotReadableError: "Another app is using the camera." };
-      stop(known[e.name] || e.message);
+      stop(known[e.name] || (e instanceof DOMException ? "The phone’s storage or camera didn’t answer. Reload the page and press Start again. (" + e.name + ")" : e.message));
     }
     $("go").disabled = false;
   }
@@ -346,6 +362,7 @@ function page() {
 
   $("go").onclick = () => on ? stop() : start();
   $("export").onclick = async () => {
+    await open();
     const rows = await done(store("lines").getAll());
     const name = `${node}-${new Date(JSON.parse(rows[0].line).minute * 1000).toISOString().slice(0, 10)}.jsonl`;
     const file = new File([rows.map(r => r.line + "\n").join("")], name, { type: "text/plain" });
@@ -363,6 +380,7 @@ function page() {
     $("sure").hidden = true;
     if (on) stop();
     if (!await hold()) return tell("Another tab is recording. Stop it first.");
+    await open();
     const t = db.transaction(["lines", "meta"], "readwrite");
     spare.drop(); t.objectStore("lines").clear(); t.objectStore("meta").clear();
     await new Promise(ok => { t.oncomplete = t.onabort = ok; });
@@ -375,7 +393,7 @@ function page() {
       const own = await fetch(import.meta.url, { cache: "force-cache" });   // this same file, once, while loading
       if (own.ok) app = sha256(await own.text()).slice(0, 12);
     } catch {}
-    try { await open(); const free = await hold(); await load(free); unlock?.(); unlock = null; $("go").disabled = false; }
+    try { const free = await hold(); await load(free); unlock?.(); unlock = null; $("go").disabled = false; }
     catch { say("This browser won’t let the page save anything, so it can’t record. Private browsing can cause this."); }
   })();
 }

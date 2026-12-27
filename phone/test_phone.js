@@ -145,6 +145,19 @@ const TESTS = {
     const p = await open(c); await begin(p); await sleep(3000);
     check(/changes the pixels/.test(await p.textContent("#status")) && await why(p) === "" && (await lines(p)).length === 0, "a browser that alters pixels is refused"); await c.close();
   },
+  async storage() {                         // a real iPhone closed the storage connection before Start was pressed
+    const s = new Date().getSeconds(); if (s > 25) await sleep((61 - s) * 1000);   // stay inside one minute, so the number of lines is known
+    const c = await browser("dark"), p = await open(c), drop = () => p.evaluate(() => { const P = IDBDatabase.prototype, o = P.transaction; P.transaction = function (...a) { P.transaction = o; this.close(); return o.apply(this, a); }; });
+    await drop(); await begin(p); await sleep(300);
+    if (await p.textContent("#go") === "Start") await begin(p);
+    await sleep(4000); check(await why(p) === "ok", "it starts after the connection was closed: " + await p.textContent("#status"));
+    await drop(); await begin(p); await sleep(800);
+    check((await lines(p)).length >= 1, "a line is saved although the connection closed while saving"); const n = (await lines(p)).length;
+    await begin(p); await sleep(4000); await drop();
+    const [d] = await Promise.all([p.waitForEvent("download", { timeout: 5000 }).catch(() => [null]), p.click("#export")]); if (!d) await p.click("#export"); await sleep(500);
+    await begin(p); await sleep(800); const f = await save(p), v = verify(f);
+    const after = (await lines(p)).length; check(after === n + 1 && v.code === 0 && v.problem_count === 0 && v.minutes === after, `nothing lost, nothing twice, chain intact: ${n} then ${after} lines, ${v.minutes} checked, ${v.problem_count} problems`); await c.close();
+  },
   async page() {
     const c = await browser("dark"), p = await open(c); await sleep(1000);
     const loaded = c.requests.length, hosts = [...new Set(c.requests.filter(u => u.startsWith("http")).map(u => new URL(u).hostname))];
