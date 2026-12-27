@@ -113,6 +113,11 @@ class T(unittest.TestCase):
         os.chmod(self.dev, 0)
         if os.geteuid(): self.assertIn("chgrp", json.loads(self.cli("check", "--json")[1])["next"])
 
+    def test_hwrng_file_with_no_generator_behind_it(self):
+        self.c.RNG_NAME = os.path.join(self.tmp, "rng_current")
+        with open(self.c.RNG_NAME, "w") as f: f.write("none\n")
+        r = json.loads(self.cli("check", "--json")[1]); self.assertFalse(r["hwrng"]); self.assertIn("no hardware generator", r["next"])
+
     def test_a_damaged_line_is_reported_not_a_crash(self):
         self.cli("init"); self.run_minutes(1)
         with open(self.c.files()[-1], "a") as f: f.write('[1, 2]\n{"ones": null}\nnot json\n')

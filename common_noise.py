@@ -299,7 +299,8 @@ def health():
 
 
 def check():
-    out = dict(python="%d.%d" % sys.version_info[:2], hwrng=os.path.exists(HWRNG), hwrng_driver=rng_name(), hwrng_readable=False, clock=clock(), node=(config() or {}).get("node"))
+    out = dict(python="%d.%d" % sys.version_info[:2], hwrng=os.path.exists(HWRNG) and rng_name() != "none",   # Linux can show the file with no generator behind it
+               hwrng_driver=rng_name(), hwrng_readable=False, clock=clock(), node=(config() or {}).get("node"))
     denied = False
     if out["hwrng"]:
         try:
