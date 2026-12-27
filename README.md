@@ -81,7 +81,7 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise
 | **A map of radio noise** | Log the number the radio already measures | Built. Tried on a Flipper Zero, not yet on a mesh radio |
 | **Better places for nodes** | See which rooftops are noisy before you climb | Follows from the map |
 | **Dice nobody owns** | Each node seals a random number, then reveals it; the sum is a draw anyone can check | Design only. It needs a rule for nodes that refuse to reveal. Never use public randomness for passwords or keys |
-| **A fair test of an old question** | Publish the rules first, then look at the data once | Design only. No study is registered |
+| **A fair test of an old question** | Publish the rules first, then look at the data once | [The rules for the first study](studies/shared-days/README.md) are fixed. Its first day is New Year 2027 |
 | **Real noise for classrooms** | Hardware noise next to a control made from a public formula | Follows from the first nodes |
 
 ## The old question
