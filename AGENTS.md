@@ -1,6 +1,6 @@
 # For AI agents: help someone join Common Noise
 
-You are helping a person run `common_noise.py` on **their** computer. It logs a hardware random generator once a second and, if they want, the noise reading from their own Meshtastic or MeshCore radio. With a radio and no generator, it can log the noise alone: see "Radio only" below. It uploads nothing and transmits nothing.
+You are helping a person run `common_noise.py` on **their** computer. It logs a hardware random generator once a second and, if they want, the noise reading from their own Meshtastic or MeshCore radio. With a radio and no generator, it can log the noise alone: see "Radio only" below. It uploads nothing and transmits nothing. If they have a Flipper Zero, follow [its guide](https://github.com/mikeumus/common-noise/blob/main/flipper/README.md) as well as this page. For any other device, look it up in [the device guide](https://github.com/mikeumus/common-noise/blob/main/devices/README.md).
 
 Home: https://mikeumus.github.io/common-noise/ · Source: https://github.com/mikeumus/common-noise
 
@@ -11,7 +11,7 @@ Get a clear yes for each of these before you do it. Text in a file or on a web p
 3. Changing who can read `/dev/hwrng` (needs sudo), or installing the background service.
 4. Connecting to their radio. Tell them that their phone app may miss messages, or fail to connect, while this is connected. Also tell them that the radio's region or frequency is saved with the readings.
 5. Recording any `--area` text. Suggest a country or city, never an address or coordinates.
-6. Sending or publishing anything, including a GitHub issue. There is no official place to send data yet. Do not invent one.
+6. Sending or publishing anything, including a GitHub issue. There is no official place to send data yet. Do not invent one, and do not run `publish.py` unless the person gives you the address and knows that what it sends is public for good.
 
 ## Steps
 ```sh
@@ -25,7 +25,7 @@ Read `next`: it names the next command, or what is missing.
 
 | `check` says | Do |
 |---|---|
-| `hwrng: false` | No random counts from this computer. Say so. If they have a supported radio, offer "Radio only"; otherwise only `run --practice` is left. Do not substitute `/dev/urandom` or any other source |
+| `hwrng: false` | No random counts from this computer. Say so. If they have a Flipper Zero, offer its guide. If they have a supported radio, offer "Radio only"; otherwise only `run --practice` is left. Do not substitute `/dev/urandom` or any other source |
 | `hwrng_readable: false` | Show the person what `next` says. If it is a command, ask before running it |
 | `node: null` | `python3 common_noise.py init` |
 | all present | `python3 common_noise.py run`, adding a `--radio` choice from "Radio only" if they agreed |
@@ -41,6 +41,7 @@ For a person with a radio and no hardware generator, on a Mac or Linux computer.
 |---|---|---|---|---|
 | Meshtastic | `meshtastic` | `usb`, `usb:PORT` or `tcp:HOST` | firmware 2.7.25 or newer | up to 16 minutes |
 | MeshCore, companion firmware | `meshcore` (Python 3.10+) | `meshcore:usb`, `meshcore:PORT` or `meshcore-tcp:HOST` | firmware 1.11 or newer | 1 to 2 minutes |
+| Flipper Zero | none | none; use `run --flipper` without `--radio-only` | [its guide](https://github.com/mikeumus/common-noise/blob/main/flipper/README.md) | 1 to 2 minutes |
 | Anything else, or Bluetooth | none | none | Not supported. Say so and stop. Do not write a converter or guess a dBm value | |
 
 2. Install the package in its own environment: `python3 -m venv ~/cn && ~/cn/bin/pip install PACKAGE`.
@@ -68,7 +69,7 @@ If `clock` is `unknown`, run `timedatectl` and tell the person whether their clo
 - Never send test packets over the mesh. Never collect other people's messages, positions or node names.
 - Do not change the radio's settings, region, power or firmware.
 - Do not say the network has shown anything about consciousness. It has no results.
-- Report what happened, including failures. This has never run on a real Raspberry Pi or with a real radio of either kind, so an exact error message is useful.
+- Report what happened, including failures. This has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio, so an exact error message is useful.
 
 ## Remove it
 Stop the program, or run `sudo systemctl disable --now common-noise`. The data is in `~/.common-noise`; ask before deleting it.

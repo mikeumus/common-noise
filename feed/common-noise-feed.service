@@ -1,0 +1,32 @@
+# The feed as a locked-down service. It listens only on this machine; put a web server or tunnel with HTTPS in front.
+#   sudo mkdir -p /opt/common-noise-feed && sudo cp server.py /opt/common-noise-feed/ && sudo cp common-noise-feed.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now common-noise-feed
+[Unit]
+Description=Common Noise public feed
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I -u /opt/common-noise-feed/server.py --port 8787 --dir /var/lib/common-noise-feed
+DynamicUser=yes
+StateDirectory=common-noise-feed
+Restart=always
+RestartSec=5
+MemoryMax=512M
+CPUQuota=50%
+TasksMax=300
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

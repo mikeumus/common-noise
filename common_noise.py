@@ -4,7 +4,7 @@
 
   common_noise.py check  [--json]                 what this computer can contribute; changes nothing
   common_noise.py init   [--area "text"]          make a random node id (area is optional, coarse, typed by you)
-  common_noise.py run    [--radio RADIO] [--radio-only] [--raw] [--practice] [--minutes N]
+  common_noise.py run    [--flipper [PORT]] [--radio RADIO] [--radio-only] [--raw] [--practice] [--minutes N]
   common_noise.py noise  [--json]                 what your radio has heard in the last day
   common_noise.py verify [--json]                 check every record; exit 1 on damage
   common_noise.py health [--json]                 uptime and gross faults only (no scores, on purpose)
@@ -15,6 +15,7 @@ formula, so anyone can recompute it: if an analysis finds an "effect" in the con
 minute, and each line holds the sha256 of the line before it, so later edits show.
 
 RADIO is usb, usb:PORT or tcp:HOST for Meshtastic, and meshcore:usb, meshcore:PORT or meshcore-tcp:HOST for MeshCore.
+--flipper uses a Flipper Zero running the Common Noise app as the generator, and its own radio for noise unless --radio is given.
 --radio-only needs no generator: it logs the radio's noise reading for the map and leaves the random counts empty.
 
 It never uploads and never transmits by radio. From your own radio it keeps the noise floor, channel use, uptime and channel settings
@@ -22,13 +23,14 @@ It never uploads and never transmits by radio. From your own radio it keeps the 
 nodes are ignored.
 Python 3.9+ on Linux or macOS, standard library only. --radio also needs the `meshtastic` or `meshcore` package. Data folder: $COMMON_NOISE_DIR or ~/.common-noise
 """
-import argparse, asyncio, base64, hashlib, json, os, secrets, shutil, signal, sys, threading, time
+import argparse, asyncio, base64, glob, hashlib, json, os, re, secrets, select, shutil, signal, sys, threading, time
 
 VERSION = 1
 BYTES = 25                                    # 200 bits a second
 STALE = 2048                                  # bytes thrown away first: the chip and the kernel both keep a queue of older bits
 HWRNG = os.environ.get("COMMON_NOISE_HWRNG", "/dev/hwrng")
 RNG_NAME = "/sys/class/misc/hw_random/rng_current"
+NOT_DIRECT = ("tpm-rng", "virtio_rng", "smccc_trng")   # Linux driver names whose numbers are mixed in a security chip or handed over by another system
 CLOCK = os.environ.get("COMMON_NOISE_CLOCK", "/run/systemd/timesync/synchronized")   # systemd makes this file once the clock is set from the network
 ROOT = os.environ.get("COMMON_NOISE_DIR", os.path.join(os.path.expanduser("~"), ".common-noise"))
 GENESIS = "0" * 64
@@ -73,7 +75,7 @@ def radio_fields(packet, my_num):
     if not isinstance(s, dict):
         return None
     out = {name: s[key] for key, name in RADIO_KEEP.items() if isinstance(s.get(key), (int, float))}
-    if not out.get("noise_dbm"):              # 0 means the radio did not measure one
+    if out.get("noise_dbm") in (None, 0, -120):   # 0 or Meshtastic's starting value of -120: nothing measured yet
         out.pop("noise_dbm", None)
     return out or None
 
@@ -207,7 +209,7 @@ class MeshCoreRadio(Link):
                 misses = 0 if n is not None else misses + 1
                 if misses == 3:
                     return "it gives no noise reading; the firmware may be older than 1.11, or the connection was lost"
-                if n:                         # 0 means it has not measured one yet
+                if n and n != -120:           # 0: not measured yet. -120: MeshCore's lowest value, so the real one is unknown
                     self.put({"noise_dbm": n})
                 end = time.monotonic() + self.EVERY
                 while time.monotonic() < end and not self.closing:
@@ -228,6 +230,90 @@ def open_radio(spec):
     if kind in ("meshcore", "meshcore-tcp") and where:
         return MeshCoreRadio(spec)
     sys.exit("--radio takes usb, usb:PORT, tcp:HOST, meshcore:usb, meshcore:PORT or meshcore-tcp:HOST")
+
+
+# ---------------------------------------------------------------- Flipper Zero (optional)
+class Flipper:
+    """Asks the Common Noise app on a Flipper Zero for 25 fresh random bytes and a noise reading, over USB."""
+    ANSWER = re.compile(rb"CN1 ([a-z]) ([0-9a-f]{50}) (-?\d{1,4}) (\d{1,10})\n")
+    PORTS = ("/dev/cu.usbmodemflip_*3", "/dev/serial/by-id/usb-Flipper_Devices_Inc._Flipper_*-if02")   # the second port, which only exists while the app is open; the first is the Flipper's command line
+    WAIT, RETRY = .4, 5
+
+    def __init__(self, port=""):
+        self.port, self.fd, self.tried, self.turn, self.heard, self.latest, self.said = port, None, -1e9, 0, [], None, False
+
+    def ask(self, fd):
+        """One question, one answer. The letter changes every time, so a late answer to an older question is dropped."""
+        self.turn = (self.turn + 1) % 26
+        letter = bytes([97 + self.turn])
+        os.write(fd, b"?" + letter)
+        end, buf = time.monotonic() + self.WAIT, b""
+        while time.monotonic() < end and len(buf) < 4096:
+            if select.select([fd], [], [], max(0, end - time.monotonic()))[0]:
+                buf += os.read(fd, 4096)
+                for m in self.ANSWER.finditer(buf):
+                    if m.group(1) == letter:
+                        return m
+        return None
+
+    def connect(self):
+        if time.monotonic() - self.tried < self.RETRY:
+            return
+        self.tried = time.monotonic()
+        import termios, tty
+        for p in [self.port] if self.port else sorted(q for g in self.PORTS for q in glob.glob(g)):
+            fd = None
+            try:
+                fd = os.open(p, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+                tty.setraw(fd); termios.tcflush(fd, termios.TCIOFLUSH)
+                if self.ask(fd):
+                    self.fd, self.said = fd, False
+                    print("Flipper connected", flush=True)
+                    return
+            except PermissionError:
+                if not self.said:
+                    print("not allowed to open the Flipper's port; on Linux, add yourself to the dialout group", flush=True); self.said = True
+            except (OSError, termios.error):
+                pass
+            if fd is not None:
+                os.close(fd)
+        if not self.said:
+            print("no answer from a Flipper. Open the Common Noise app on it, and close qFlipper if it holds the port; trying again every %d s" % self.RETRY, flush=True)
+            self.said = True
+
+    def read(self):
+        if self.fd is None:
+            self.connect()
+        if self.fd is None:
+            return None
+        try:
+            m = self.ask(self.fd)
+        except OSError:
+            m = None
+            self.close(); print("Flipper disconnected; trying again every %d s" % self.RETRY, flush=True)
+        if not m:
+            return None
+        if int(m.group(3)):
+            self.heard.append((int(m.group(4)), int(m.group(3)) / 10)); self.latest = self.heard[-1]; del self.heard[:-120]
+        return bytes.fromhex(m.group(2).decode())
+
+    def take(self):
+        """The minute's middle noise reading, on the frequency it is set to now."""
+        v, self.heard, self.latest = self.heard, [], None
+        v = [(f, n) for f, n in v if f == v[-1][0]]
+        if not v:
+            return {}
+        return dict(noise_dbm=sorted(n for _, n in v)[len(v) // 2], t=int(time.time()), via="flipper", setup="%.3f/270" % (v[0][0] / 1e6))   # MHz/kHz
+
+    def close(self):
+        if self.fd is not None:
+            import termios
+            for step in (lambda: termios.tcflush(self.fd, termios.TCIOFLUSH), lambda: os.close(self.fd)):   # drop unsent bytes, or closing can wait for them
+                try:
+                    step()
+                except (OSError, termios.error):
+                    pass
+        self.fd = None
 
 
 # ---------------------------------------------------------------- records
@@ -276,10 +362,15 @@ def write(rec):
 
 def run(a):
     cfg = config() or sys.exit("run `init` first")
+    flipper = Flipper(a.flipper) if a.flipper is not None else None
+    if flipper and (a.practice or a.radio_only):
+        sys.exit("--flipper is a generator of its own; leave out --practice and --radio-only")
     if a.radio_only:
         if not a.radio or a.practice or a.raw:
             sys.exit("--radio-only goes with --radio, and not with --practice or --raw")
         read, source = (lambda: None), "radio-only"
+    elif flipper:
+        read, source = flipper.read, "flipper:stm32wb55"
     elif a.practice:
         read, source = (lambda: os.urandom(BYTES)), "practice"
     else:
@@ -299,13 +390,15 @@ def run(a):
             except OSError:
                 return None                   # a gap, not a crash
         source = "hwrng:" + (rng_name() or "unknown")
+        if (rng_name() or "").startswith(NOT_DIRECT):
+            sys.exit(NOT_OURS % rng_name())
     import fcntl
     lock = open(os.path.join(ROOT, ".lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit("already running")
-    radio = open_radio(a.radio) if a.radio else None
+    radio = open_radio(a.radio) if a.radio else flipper
     recover()
     with open(os.path.abspath(__file__), "rb") as f:
         app = hashlib.sha256(f.read()).hexdigest()[:12]   # which version of this program wrote the line
@@ -346,8 +439,8 @@ def run(a):
     if minute is not None and (any(x is not None for x in hw) or (a.radio_only and radio.latest)):
         flush()
     print("\nstopped; %d minutes written" % done, flush=True)
-    if radio:
-        radio.close()
+    for x in {radio, flipper} - {None}:
+        x.close()
     return 0
 
 
@@ -426,6 +519,9 @@ def noise():
                 noisiest_dbm=v[-1] if v else None, setup=got[-1][2] if got else None, note="closer to zero is noisier" if v else "no noise reading yet")
 
 
+NOT_OURS = "/dev/hwrng here is '%s': a virtual machine's or security chip's mixed numbers, not a generator we can read directly. Use another machine, or `--radio-only`"
+
+
 def check():
     out = dict(python="%d.%d" % sys.version_info[:2], hwrng=os.path.exists(HWRNG) and rng_name() != "none",   # Linux can show the file with no generator behind it
                hwrng_driver=rng_name(), hwrng_readable=False, clock=clock(), node=(config() or {}).get("node"))
@@ -439,7 +535,8 @@ def check():
     from importlib.util import find_spec
     for m in ("meshtastic", "meshcore"):
         out[m + "_package"] = find_spec(m) is not None
-    out["next"] = ("no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. With a Meshtastic or MeshCore radio you can still log noise: `init`, then `run --radio usb --radio-only`. `run --practice` lets you try the program" if not out["hwrng"]
+    borrowed = (out["hwrng_driver"] or "").startswith(NOT_DIRECT)
+    out["next"] = (NOT_OURS % out["hwrng_driver"] if borrowed else "no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. With a Meshtastic or MeshCore radio you can still log noise: `init`, then `run --radio usb --radio-only`. `run --practice` lets you try the program" if not out["hwrng"]
                    else "give your user read access until the next reboot:  sudo chgrp \"$(id -gn)\" /dev/hwrng && sudo chmod g+r /dev/hwrng" if denied
                    else "the generator is there but gives no data; its driver may not be working on this computer" if not out["hwrng_readable"]
                    else "init" if not out["node"] else "run")
@@ -468,7 +565,7 @@ def main(argv=None):
         s.add_parser(c).add_argument("--json", action="store_true")
     s.add_parser("init").add_argument("--area", default="", help="optional and coarse, such as a country or city; it is exported with your data")
     r = s.add_parser("run")
-    r.add_argument("--radio"); r.add_argument("--radio-only", action="store_true"); r.add_argument("--raw", action="store_true"); r.add_argument("--practice", action="store_true"); r.add_argument("--minutes", type=int, default=0)
+    r.add_argument("--radio"); r.add_argument("--flipper", nargs="?", const="", metavar="PORT"); r.add_argument("--radio-only", action="store_true"); r.add_argument("--raw", action="store_true"); r.add_argument("--practice", action="store_true"); r.add_argument("--minutes", type=int, default=0)
     s.add_parser("export").add_argument("dir")
     a = p.parse_args(argv)
     if a.cmd == "run":

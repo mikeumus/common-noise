@@ -1,5 +1,5 @@
 """Run: python3 -m unittest test_common_noise -v   (offline, no hardware)"""
-import contextlib, importlib, importlib.util, io, json, os, signal, socket, struct, subprocess, sys, tempfile, threading, time, types, unittest
+import contextlib, importlib, importlib.util, io, json, os, pty, signal, socket, struct, subprocess, sys, tempfile, threading, time, types, unittest
 from unittest import mock
 
 
@@ -119,6 +119,18 @@ class T(unittest.TestCase):
         with open(self.c.RNG_NAME, "w") as f: f.write("none\n")
         r = json.loads(self.cli("check", "--json")[1]); self.assertFalse(r["hwrng"]); self.assertIn("no hardware generator", r["next"])
 
+    def test_mixed_or_borrowed_generators_are_refused(self):
+        self.cli("init"); self.c.RNG_NAME = os.path.join(self.tmp, "rng_current")
+        for name in ("tpm-rng-0", "virtio_rng.0", "smccc_trng"):
+            with open(self.c.RNG_NAME, "w") as f: f.write(name + "\n")
+            self.assertIn(name, json.loads(self.cli("check", "--json")[1])["next"])
+            with self.assertRaises(SystemExit) as e: self.cli("run")
+            self.assertIn(name, str(e.exception)); self.assertEqual(self.c.files(), [])
+
+    def test_a_placeholder_is_not_a_noise_reading(self):
+        for n in (0, -120, None):
+            self.assertEqual(self.c.radio_fields({"from": 7, "decoded": {"telemetry": {"localStats": {"noiseFloor": n, "uptimeSeconds": 5}}}}, 7), {"uptime_s": 5})
+
     def test_a_damaged_line_is_reported_not_a_crash(self):
         self.cli("init"); self.run_minutes(1)
         with open(self.c.files()[-1], "a") as f: f.write('[1, 2]\n{"ones": null}\nnot json\n')
@@ -203,6 +215,44 @@ class T(unittest.TestCase):
         self.assertEqual((got[0]["via"], got[0]["setup"]), ("meshcore", "910.525/62.5/7"))
         self.assertEqual(set(got[0]), {"noise_dbm", "t", "via", "setup"}); self.assertNotIn("SECRET", json.dumps(got))
         self.assertEqual(set(asked), {1, 56})                               # hello and statistics; nothing that transmits
+
+    def fake_flipper(self, reply):
+        """A stand-in for the Flipper app on a pseudo-terminal; reply(letter, n) gives the bytes to send back."""
+        m, sl = pty.openpty(); n = [0]
+        def serve():
+            buf = b""
+            while True:
+                try: buf += os.read(m, 64)
+                except OSError: return
+                while len(buf) >= 2:
+                    q, buf = buf[:2], buf[2:]; n[0] += 1
+                    if q[:1] == b"?": os.write(m, reply(q[1:2], n[0]))
+        threading.Thread(target=serve, daemon=True).start()
+        return os.ttyname(sl), m, sl
+
+    def test_flipper_is_the_generator_and_gives_noise(self):
+        os.remove(self.dev); self.cli("init")
+        noise = lambda n: -200 if n % 10 == 0 else -1015                          # one second in ten has a nearby transmission
+        port, m, sl = self.fake_flipper(lambda c, n: b"CN1 " + c + b" " + (b"ff" + b"00" * 24) + b" %d 915000000\n" % noise(n))
+        self.assertEqual(self.run_minutes(2, "--flipper", port, "--raw")[0], 0); os.close(sl)
+        v = json.loads(self.cli("verify", "--json")[1]); self.assertEqual((v["problem_count"], v["radio_readings"]), (0, 2)); self.assertGreaterEqual(v["seconds"], 118)
+        r = json.loads(open(self.c.files()[0]).readline()); self.assertEqual({x for x in r["ones"] if x is not None}, {8}); self.assertEqual(r["source"], "flipper:stm32wb55")
+        self.assertEqual({k: r["radio"][k] for k in ("noise_dbm", "via", "setup")}, {"noise_dbm": -101.5, "via": "flipper", "setup": "915.000/270"})
+
+    def test_flipper_drops_late_garbled_and_missing_answers(self):
+        good = b"CN1 %c " + b"0f" * 25 + b" 0 915000000\n"
+        port, m, sl = self.fake_flipper(lambda c, n: {1: good % c, 2: good % b"z", 3: b"CN1 " + c + b" 0f0f\n", 4: b"", 5: b"junk\r\n>: " + good % c}[n])
+        f = self.c.Flipper(port); f.WAIT = .15
+        with contextlib.redirect_stdout(io.StringIO()):
+            got = [f.read() for _ in range(4)]                                    # connecting uses the first question
+        self.assertEqual([g is not None for g in got], [False, False, False, True]); self.assertEqual(f.take(), {})   # noise 0 means none yet
+        f.close(); os.close(sl)
+
+    def test_flipper_missing_is_a_gap_not_a_crash(self):
+        f = self.c.Flipper(os.path.join(self.tmp, "nope")); o = io.StringIO()
+        with contextlib.redirect_stdout(o): self.assertIsNone(f.read()); self.assertIsNone(f.read())
+        self.assertEqual(o.getvalue().count("no answer from a Flipper"), 1)
+        with self.assertRaises(SystemExit): self.cli("init"); self.cli("run", "--flipper", "--practice")
 
     def test_control_is_public_and_fixed(self):
         self.assertEqual(self.c.control("cn-00000000", 1800000000), self.c.control("cn-00000000", 1800000000))

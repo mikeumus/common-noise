@@ -16,7 +16,7 @@ jobs:
         with: {python-version: "${{ matrix.python }}"}
       - if: matrix.python != '3.9'   # the MeshCore library needs 3.10; without it one test is skipped
         run: pip install meshcore==2.3.25
-      - run: python -W ignore -m unittest test_common_noise -v
+      - run: python -W ignore -m unittest test_common_noise test_feed -v
       - run: python check.py
       - name: What this machine has (information only)
         run: python common_noise.py check

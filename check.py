@@ -1,6 +1,6 @@
 """Check that the page, the program and the evidence agree.   python3 check.py [--write]
 --write first refreshes SHA256SUMS and the hash shown on the page. It changes nothing else."""
-import hashlib, html, os, re, sys
+import glob, hashlib, html, os, re, sys
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["common_noise.py", "common-noise.service"]
 read = lambda p: open(p, encoding="utf-8").read()
@@ -31,6 +31,12 @@ num = lambda s: float(s.replace("−", "-").replace("+", ""))
 table = [(int(n), num(v)) for n, v in re.findall(r'<td class="n">(\d+)</td><td class="n">([−+][\d.]+)</td>', read("evidence/index.html"))]
 need(len(chart) == 7 and chart == table, "chart.js and the evidence table differ: %s / %s" % (chart, table))
 need(sum(n for n, _ in chart[1:]) == 3054, "the six other sets no longer add up to 3,054")
-for p in ("README.md", "AGENTS.md", "index.html", "radio/index.html", "llms.txt"):
+MD = ["README.md", "AGENTS.md", "flipper/README.md", "feed/README.md"] + sorted(glob.glob("devices/*.md"))
+for p in MD:
+    for u in re.findall(r"\]\(([^)\s]+)\)", read(p)):
+        u = u.replace("https://github.com/mikeumus/common-noise/blob/main/", os.path.relpath(".", os.path.dirname(p) or ".") + "/")
+        if not re.match(r"[a-z]+:|#", u):
+            need(os.path.exists(os.path.normpath(os.path.join(os.path.dirname(p), u.split("#")[0]))), "%s links to %s, which is missing" % (p, u))
+for p in MD + ["index.html", "radio/index.html", "llms.txt"]:
     need("—" not in read(p), "em dash in " + p)
 print("\n".join(bad) or "all good"); sys.exit(bool(bad))

@@ -4,13 +4,17 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
-> **This is an early draft.** No nodes are running yet. The program's tests pass on Linux and macOS with simulated input, and it has had one clean 16-minute run on a real hardware generator, on an ARM Linux computer. It has never run on a real Raspberry Pi or with a real radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** There is no public data yet. The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 
 You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio (firmware 2.7.25 or newer) or a MeshCore companion radio (1.11 or newer) on USB or on your network adds noise readings. It keeps its normal firmware.
 
 **Have a radio but no Pi?** Any Mac or Linux computer can log its noise. See [Radio only](#radio-only).
+
+**Have a Flipper Zero?** It can supply the random counts and the noise by itself. See [the Flipper guide](flipper/README.md).
+
+**Have something else?** [The device guide](devices/README.md) covers more than 100 phones, computers, boards, generators and radios.
 
 ```sh
 mkdir -p ~/common-noise && cd ~/common-noise
@@ -58,7 +62,7 @@ Software-defined radios, LoRaWAN gateways, ham radios, Wi-Fi cards and Bluetooth
 
 ## What it does with your data
 
-It stays on your computer, in `~/.common-noise`, about 1 MB a day. The program has no code for uploading, and there is nowhere to send data yet. Once the first study's rules are public, there will be a way to contribute, and you can decide then.
+It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise.py` has no code for uploading. We're building [a public feed](feed/README.md), and sending to it will be your choice, with a separate program. It isn't open yet.
 
 | Kept | Thrown away |
 |---|---|
@@ -74,7 +78,7 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. The program h
 
 | | How | Status |
 |---|---|---|
-| **A map of radio noise** | Log the number the radio already measures | Built, untested on a real radio |
+| **A map of radio noise** | Log the number the radio already measures | Built. Tried on a Flipper Zero, not yet on a mesh radio |
 | **Better places for nodes** | See which rooftops are noisy before you climb | Follows from the map |
 | **Dice nobody owns** | Each node seals a random number, then reveals it; the sum is a draw anyone can check | Design only. It needs a rule for nodes that refuse to reveal. Never use public randomness for passwords or keys |
 | **A fair test of an old question** | Publish the rules first, then look at the data once | Design only. No study is registered |
@@ -113,6 +117,6 @@ One line of JSON a minute, in a file per UTC day:
 
 [@mikeumus](https://github.com/mikeumus) started Common Noise in December 2026. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome as [issues](https://github.com/mikeumus/common-noise/issues).
 
-Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise`. The film's source is in [`film/`](film).
+Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise test_feed`. The film's source is in [`film/`](film).
 
 Common Noise is not affiliated with or endorsed by Meshtastic, MeshCore or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.
