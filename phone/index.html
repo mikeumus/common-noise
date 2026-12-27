@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Phone node (experimental) · Common Noise</title>
+<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="An experiment: count random bits once a second from the electrical noise in a covered phone camera. Nothing leaves the phone.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232440ff'/%3E%3Cg fill='%23fff3e4'%3E%3Ccircle cx='9' cy='10' r='3'/%3E%3Ccircle cx='22' cy='8' r='2'/%3E%3Ccircle cx='16' cy='17' r='4'/%3E%3Ccircle cx='8' cy='24' r='2'/%3E%3Ccircle cx='25' cy='23' r='3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../style.css">
+<style>
+.node{background:var(--panel);border-radius:16px;padding:clamp(16px,4vw,30px);margin-top:28px}
+#dots{display:grid;grid-template-columns:repeat(20,1fr);margin-top:18px}#dots i{aspect-ratio:1;display:grid;place-items:center}#dots i::after{content:"";width:12%;aspect-ratio:1;border-radius:50%;background:var(--line)}
+#dots .zero::after{width:22%;background:var(--soft)}#dots .one::after{width:78%;background:var(--ink)}
+#count{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:14px}#status{min-height:3.1em;margin-top:4px}.small{font-size:15px;color:var(--soft)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin:14px 0 0}dt{color:var(--soft)}dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.node button.alt{background:transparent;color:var(--ink);border-color:var(--ink)}.node button.alt:hover{filter:none;background:var(--line)}
+#go{border-color:var(--ink);min-width:8em}button:disabled{opacity:.45;cursor:default}#sure{margin-top:18px;border-top:1px solid var(--line);padding-top:4px}
+#cam{position:fixed;left:0;bottom:0;width:2px;height:2px;border-radius:0;opacity:.01;pointer-events:none}
+[hidden]{display:none!important}td:not(:first-child),th:not(:first-child){font-variant-numeric:tabular-nums}
+</style><script type="module" src="node.js"></script></head><body>
+<nav class="top"><a href="../">Common Noise</a><a href="../#join">Join</a><a href="https://github.com/mikeumus/common-noise">GitHub</a></nav>
+<main class="page"><h1>Your phone as a noise node</h1>
+<p class="lead">Cover the camera. We use the electrical noise in the dark picture to count random bits, once a second.</p>
+<div class="note"><p><b>This is an experiment. It has never been tested on a real phone.</b> It passes tests with made-up camera pictures. Many phones clean up dark pictures so well that no noise is left, and yours may be one. Then it says so and counts nothing.</p>
+<p>Camera counts are kept as a separate kind from counts made by generator chips. They won’t join any study until they are shown to be good.</p></div>
+<section class="node" aria-label="Recorder">
+<p id="why">Lay the phone on its back on a dark, flat surface, or put tape over the rear camera. The page needs the camera because its noise is the random source. It never asks for the microphone.</p>
+<div class="btns"><button id="go" disabled>Start</button></div>
+<div id="dots" role="img" aria-label="No bits this second"></div>
+<p id="count">No count</p>
+<p id="status" role="status">Ready.</p>
+<p id="finger" class="small" hidden>Advice, not a fix: some phones may turn a covered camera pure black. You could try a finger, which lets in a little light. The same checks apply, and it may still not work.</p>
+<p id="awake" class="small" hidden>This browser won’t keep the screen on. Set the screen to stay on in your phone’s settings, or recording will pause.</p>
+<dl><dt>Minutes kept</dt><dd id="kept">0</dd><dt>Node id</dt><dd id="node">made when you start</dd></dl>
+<div class="btns"><button id="export" class="alt" disabled>Export</button><button id="delete" class="alt" disabled>Delete</button></div>
+<div id="sure" role="group" aria-label="Confirm delete" hidden><p><b>Delete every minute on this phone, and the node id?</b> This can’t be undone. Export first if you want a copy.</p><div class="btns"><button id="yes">Yes, delete</button><button id="no" class="alt">Keep</button></div></div>
+<p id="told" class="small" role="status"></p>
+</section>
+<p>A big dot is a one and a small dot is a zero. There are no averages or scores here on purpose, so nobody is tempted to hunt for patterns by eye.</p>
+<h2>Camera check</h2>
+<p>These numbers describe the raw picture noise in the last second, before any mixing. If one is outside its limit, that second gets no count. It’s never filled in with something else.</p>
+<div class="scroll"><table><thead><tr><th>Raw check</th><th>Now</th><th>Limit</th></tr></thead><tbody>
+<tr><td>Brightest part of the picture, 0 to 255</td><td id="raw-light">–</td><td>48 or less</td></tr>
+<tr><td>Repeated pictures, thrown away</td><td id="raw-repeats">–</td><td>10 new ones needed</td></tr>
+<tr><td>Share of pixels that change</td><td id="raw-changed">–</td><td>–</td></tr>
+<tr><td>Share of sites stuck at black or white</td><td id="raw-stuck">–</td><td>96 free per bit</td></tr>
+<tr><td>Share of raw bits that are one, leaving out stuck sites. 0.5 is even</td><td id="raw-odd">–</td><td>0.05 or more</td></tr>
+<tr><td>Raw bits that match their neighbour. 0 is none</td><td id="raw-odd_corr">–</td><td>–</td></tr>
+<tr><td>Brightness moving one way, as in drift or flicker</td><td id="raw-oneway">–</td><td>0.35 or less</td></tr>
+<tr><td>Change shared with the next spot, as in smoothing</td><td id="raw-side">–</td><td>0.2 or less</td></tr>
+<tr><td>Change shared with the pair of pictures before</td><td id="raw-again">–</td><td>0.2 or less</td></tr></tbody></table></div>
+<p>The limits come from simulated pictures. Real phones may show that they need to change.</p>
+<h2>While it runs</h2>
+<ul><li><b>Keep this page open and the screen on.</b> Recording pauses when the screen locks or you switch to another tab or app. Gaps are fine.</li>
+<li><b>Plug it in.</b> The camera and the screen use a lot of battery, and the phone will get warm. Stop if it feels hot, and don’t cover it with cloth.</li>
+<li><b>Export now and then.</b> The record lives only in this browser. Safari can delete it if you don’t open the page for a week, and clearing website data deletes it too.</li></ul>
+<h2>How a count is made</h2>
+<ol><li>Each second, the page takes 10 new pictures in 5 pairs and subtracts one from the other. Anything that stays the same cancels out.</li>
+<li>At spots spread over the picture, it asks whether the change in brightness is odd or even. Those are the raw bits.</li>
+<li>It combines at least 96 raw bits, far apart, into each final bit. That gives 200 bits, and it counts the ones.</li></ol>
+<p><b>Step 3 is a kind of mixing, called whitening, and it can hide problems.</b> Even a poor or predictable source can look like a fair coin afterwards. So a count that looks fair proves nothing about your camera. That’s why the camera check looks at the raw noise first. It can catch faults, but it can’t tell if a phone adds fake grain of its own.</p>
+<h2>What it keeps</h2>
+<ul><li><b>Kept in this browser:</b> one line a minute with the 60 counts, a control anyone can recompute, a random node id, and the camera check’s middle values. It has the <a href="https://github.com/mikeumus/common-noise#the-record">same format</a> as other nodes, with the source marked <code>camera:v1</code>.</li>
+<li><b>Thrown away:</b> every picture, as soon as it’s used. Pictures are never saved, shown or sent.</li>
+<li><b>Nothing is sent.</b> Once loaded, the page makes no network requests. An export goes only where you put it, and there’s nowhere to send data yet.</li>
+<li><b>The clock is marked “unknown”.</b> A web page can’t ask whether the phone’s clock was set from the network. A picture also reaches the page a moment after the camera takes it.</li></ul>
+<h2>Check an export</h2>
+<p>Put the file in a folder named <code>data</code>, inside an empty folder. Then run this with <a href="../common_noise.py">common_noise.py</a>:</p>
+<pre class="wrap">COMMON_NOISE_DIR=path/to/folder python3 common_noise.py verify</pre>
+</main>
+<video id="cam" muted playsinline aria-hidden="true" tabindex="-1"></video>
+<footer><p>Common Noise is an early draft. If you try this, <a href="https://github.com/mikeumus/common-noise/issues/new/choose">tell us your phone’s model and what the camera check said</a>. Please don’t post your counts.</p></footer>
+</body></html>
