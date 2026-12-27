@@ -9,6 +9,7 @@ class T(unittest.TestCase):
         with open(self.dev, "wb") as f: f.write(os.urandom(1 << 21))
         os.environ.update(COMMON_NOISE_DIR=os.path.join(self.tmp, "d"), COMMON_NOISE_HWRNG=self.dev)
         import common_noise; self.c = importlib.reload(common_noise)
+        self.c.RNG_NAME = os.path.join(self.tmp, "no-driver-name")   # do not read the real machine's
 
     def cli(self, *a):
         o = io.StringIO()
