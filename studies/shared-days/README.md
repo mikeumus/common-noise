@@ -45,7 +45,7 @@ We then repeat the test without the marked days, as a check. It can't replace th
 
 The [`registered`](registered) folder holds the original files, unchanged. [The plan itself](registered/correlations/PREREGISTRATION-calendar.md) is written for specialists. It mentions other studies and files by number, and most of those aren't public yet.
 
-The plan and both lists have [OpenTimestamps](https://opentimestamps.org/) proofs. Once Bitcoin has confirmed them, usually within a day, they show the files existed by then:
+The plan and both lists have [OpenTimestamps](https://opentimestamps.org/) proofs. Bitcoin block 981,811 confirms that they existed by 27 December 2026, 07:59 UTC, four days before the first day:
 
 ```bash
 pip install opentimestamps-client
