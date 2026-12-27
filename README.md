@@ -4,7 +4,7 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
-> **This is an early draft.** No nodes are running yet. The program's tests pass on Linux and macOS with simulated input, but it has never run on a real Raspberry Pi or with a real radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** No nodes are running yet. The program's tests pass on Linux and macOS with simulated input, and it has had one clean 16-minute run on a real hardware generator, on an ARM Linux computer. It has never run on a real Raspberry Pi or with a real radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 
