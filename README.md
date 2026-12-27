@@ -119,6 +119,6 @@ One line of JSON a minute, in a file per UTC day:
 
 [@mikeumus](https://github.com/mikeumus) started Common Noise in December 2026. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome as [issues](https://github.com/mikeumus/common-noise/issues).
 
-Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise test_feed`. The film's source is in [`film/`](film).
+Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise test_feed test_card`. The film's source is in [`film/`](film).
 
 Common Noise is not affiliated with or endorsed by Meshtastic, MeshCore or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.

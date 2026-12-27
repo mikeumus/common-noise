@@ -1,5 +1,5 @@
 """Run: python3 -m unittest test_common_noise -v   (offline, no hardware)"""
-import contextlib, importlib, importlib.util, io, json, os, pty, signal, socket, struct, subprocess, sys, tempfile, threading, time, types, unittest
+import re, contextlib, importlib, importlib.util, io, json, os, pty, signal, socket, struct, subprocess, sys, tempfile, threading, time, types, unittest
 from unittest import mock
 
 
@@ -218,15 +218,15 @@ class T(unittest.TestCase):
 
     def fake_flipper(self, reply):
         """A stand-in for the Flipper app on a pseudo-terminal; reply(letter, n) gives the bytes to send back."""
-        m, sl = pty.openpty(); n = [0]
+        m, sl = pty.openpty(); n = [0]; self.times = []
         def serve():
             buf = b""
             while True:
                 try: buf += os.read(m, 64)
                 except OSError: return
-                while len(buf) >= 2:
-                    q, buf = buf[:2], buf[2:]; n[0] += 1
-                    if q[:1] == b"?": os.write(m, reply(q[1:2], n[0]))
+                while b"?" in buf[:-1]:                                            # like the app: skip to a question; the time before it is kept
+                    before, buf = buf.split(b"?", 1); self.times += re.findall(rb"@(\d{13})\n", before); n[0] += 1
+                    c, buf = buf[:1], buf[1:]; os.write(m, reply(c, n[0]))
         threading.Thread(target=serve, daemon=True).start()
         return os.ttyname(sl), m, sl
 
@@ -238,6 +238,7 @@ class T(unittest.TestCase):
         v = json.loads(self.cli("verify", "--json")[1]); self.assertEqual((v["problem_count"], v["radio_readings"]), (0, 2)); self.assertGreaterEqual(v["seconds"], 118)
         r = json.loads(open(self.c.files()[0]).readline()); self.assertEqual({x for x in r["ones"] if x is not None}, {8}); self.assertEqual(r["source"], "flipper:stm32wb55")
         self.assertEqual({k: r["radio"][k] for k in ("noise_dbm", "via", "setup")}, {"noise_dbm": -101.5, "via": "flipper", "setup": "915.000/270"})
+        self.assertGreaterEqual(len(self.times), 1)                               # the app was told the time, for when it counts alone
 
     def test_flipper_drops_late_garbled_and_missing_answers(self):
         good = b"CN1 %c " + b"0f" * 25 + b" 0 915000000\n"

@@ -240,12 +240,15 @@ class Flipper:
     WAIT, RETRY = .4, 5
 
     def __init__(self, port=""):
-        self.port, self.fd, self.tried, self.turn, self.heard, self.latest, self.said = port, None, -1e9, 0, [], None, False
+        self.port, self.fd, self.tried, self.turn, self.heard, self.latest, self.said, self.timed = port, None, -1e9, 0, [], None, False, -1e9
 
     def ask(self, fd):
         """One question, one answer. The letter changes every time, so a late answer to an older question is dropped."""
         self.turn = (self.turn + 1) % 26
         letter = bytes([97 + self.turn])
+        now = time.monotonic()
+        if now - self.timed >= 60:               # tell it the time, for when it counts alone; older apps ignore this
+            os.write(fd, b"@%d\n" % (time.time() * 1000)); self.timed = now
         os.write(fd, b"?" + letter)
         end, buf = time.monotonic() + self.WAIT, b""
         while time.monotonic() < end and len(buf) < 4096:
@@ -313,7 +316,7 @@ class Flipper:
                     step()
                 except (OSError, termios.error):
                     pass
-        self.fd = None
+        self.fd, self.timed = None, -1e9         # after a break, the time goes first
 
 
 # ---------------------------------------------------------------- records

@@ -1,6 +1,6 @@
 # Common Noise on a Flipper Zero
 
-A Flipper Zero has both things a node can use: a hardware random generator and a radio that measures noise. This small app hands both to a computer over USB, once a second. The computer keeps the time and the records.
+A Flipper Zero has both things a node can use: a hardware random generator and a radio that measures noise. This small app hands both to a computer over USB, once a second. Away from the computer, it saves to its own SD card instead.
 
 **It only listens.** Nothing in the app transmits by radio.
 
@@ -42,17 +42,33 @@ It should say `Flipper connected`. **After 12 minutes**, run `python3 common_noi
 
 The left and right buttons change the frequency it listens on. Pick one and stay on it, so your readings can be compared.
 
+## Without a computer
+
+Leave the app open and unplug the cable. After 3 seconds it says **to card** and carries on by itself. A phone charger or a power bank keeps it going. If it says **NOT SAVED**, check the SD card. A day takes about 3 MB.
+
+**Connect it to your recording computer first,** even for a minute, so that it learns the time. Afterwards, plug it back in with the recorder running, wait a minute, then bring the data over. The card's data gets a node of its own:
+
+```sh
+COMMON_NOISE_DIR=~/.common-noise-card python3 common_noise.py init     # once
+python3 flipper/card.py ~/.common-noise-card
+```
+
+- **Time:** the app keeps its own clock, and the computer tells it the real time before and after. `card.py` measures how far the app's clock drifted and corrects every second. Those minutes are marked `bracketed`.
+- **Closing the app before you reconnect** loses that second check. Those minutes are marked `one-sided` and can be a second or more out.
+- **To close the app,** hold Back. A short press does nothing, so it's safer in a pocket.
+- **Tested so far:** 70 seconds alone, 1 millisecond out at the end. Long stretches and battery life are untested.
+
 ## If something goes wrong
 
 | What you see | Try |
 |---|---|
 | `no answer from a Flipper` | Open the app on the Flipper, and close qFlipper |
 | Still no answer | Unplug it, wait five seconds, and plug it back in. Ours needed this twice |
-| `ufbt` can't find the Flipper | Close the app and qFlipper, check the cable, then run it again |
+| `ufbt` can't find the Flipper, or sees two | Close the app (hold Back) and qFlipper, check the cable, then run it again |
 | `not allowed to open the Flipper's port` (Linux) | Add yourself to the `dialout` group, then log out and in |
 | The app won't open after a firmware update | Run `ufbt update`, then `ufbt launch` again |
 
-The recording waits if the Flipper disconnects and carries on when it returns. The missing seconds are left empty.
+If the Flipper disconnects, the computer leaves those seconds empty and carries on when it returns.
 
 ## For AI agents
 
@@ -72,4 +88,4 @@ The app adds a second USB serial port, which exists only while it is open. The f
 CN1 <the same letter> <25 fresh random bytes in hex> <noise in tenths of a dBm> <frequency in Hz>
 ```
 
-The bits are made after the question arrives. Noise is `0` when there is no reading.
+Once a minute it also sends `@`, the Unix time in milliseconds and a newline. The bits are made after the question arrives. Noise is `0` when there is no reading.
