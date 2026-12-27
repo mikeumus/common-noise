@@ -41,7 +41,7 @@ curl -fLO https://mikeumus.github.io/common-noise/common_noise.py</pre><button>C
 <li><b>Nothing is sent.</b> The program doesn’t transmit by radio or upload anything, and there’s nowhere to send readings yet. The map comes later.</li>
 <li><b>Your phone app may miss messages</b> or fail to connect while the program is using the radio.</li></ul></main>
 <footer><p>Not affiliated with or endorsed by Meshtastic or MeshCore. Meshtastic® is a registered trademark of Meshtastic LLC.</p></footer>
-<script>
+<script src="../dots.js"></script><script>
 for (const b of document.querySelectorAll('.cmd button')) b.onclick = async () => {
   const was = b.textContent;
   try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Couldn’t copy. Select the text instead' }

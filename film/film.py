@@ -278,4 +278,11 @@ for k in fr:
     t0 = time.time(); F(k / FPS)
     if opt("--cam"): c = [float(x) for x in opt("--cam").split(",")]; look(c[:3], c[3:6], c[6])
     if opt("--size"): R.resolution_x, R.resolution_y = map(int, opt("--size").split("x"))
+    if "--clean" in A:      # the page's hero: no specks and an empty screen (hero.js draws those), and where things are, as fractions of the picture
+        from bpy_extras.object_utils import world_to_camera_view as see
+        bpy.context.view_layer.update(); at = lambda v: (lambda q: [round(q.x, 4), round(1 - q.y, 4)])(see(S, cam, Vector(v)))
+        for o in COL.objects:
+            if o.type == "MESH" and o.data.materials and o.data.materials[0].name.split(".")[0] in ("white", "pulse"): show(o, False)
+        tips = [at(o.matrix_world.translation) for o in COL.objects if not o.hide_render and o.type == "MESH" and o.data.materials and o.data.materials[0].name.split(".")[0] == "link"]
+        print("PLACES", json.dumps(dict(tip=at((.3, -1.1, 13.36)), hiss=at((.3, -1.1, 12.7)), hiss_r=at((1.8, -1.1, 12.7)), screen=[at((x, -1.336, z)) for x, z in ((-.36, 11.42), (.36, 11.42), (.36, 10.94), (-.36, 10.94))], nodes=[t for t in tips if -.02 < t[0] < 1.02 and 0 < t[1] < 1])))
     R.filepath = p; bpy.ops.render.render(write_still=True); print("FRAME", NAME, k, "%.2fs" % (time.time() - t0), flush=True)
