@@ -31,7 +31,7 @@ num = lambda s: float(s.replace("−", "-").replace("+", ""))
 table = [(int(n), num(v)) for n, v in re.findall(r'<td class="n">(\d+)</td><td class="n">([−+][\d.]+)</td>', read("evidence/index.html"))]
 need(len(chart) == 7 and chart == table, "chart.js and the evidence table differ: %s / %s" % (chart, table))
 need(sum(n for n, _ in chart[1:]) == 3054, "the six other sets no longer add up to 3,054")
-MD = ["README.md", "AGENTS.md", "flipper/README.md", "feed/README.md"] + sorted(glob.glob("devices/*.md"))
+MD = ["README.md", "SIMILAR-PROJECTS.md", "AGENTS.md", "flipper/README.md", "feed/README.md"] + sorted(glob.glob("devices/*.md"))
 for p in MD:
     for u in re.findall(r"\]\(([^)\s]+)\)", read(p)):
         u = u.replace("https://github.com/mikeumus/common-noise/blob/main/", os.path.relpath(".", os.path.dirname(p) or ".") + "/")

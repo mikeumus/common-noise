@@ -4,7 +4,7 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
-> **This is an early draft.** One node, a Flipper Zero, is running, and [its data is public](https://github.com/mikeumus/common-noise-data). The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 
@@ -89,6 +89,8 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise
 From 1998 the Global Consciousness Project ran random generators around the world and reported that they shift during big shared events. We re-analysed its public data. In the time windows that project chose, the shift is there. In six other sets of windows, chosen by other rules, it isn't.
 
 We don't know why. [The evidence page](https://mikeumus.github.io/common-noise/evidence/) has the method, every number and the limits. New data, with the rules fixed before anyone looks, is how to find out. "Nothing there" would be a real answer. **Joining says nothing about what you believe.**
+
+Others have asked it too. [Similar projects](SIMILAR-PROJECTS.md) lists them, and one may suit you better.
 
 ## Radio noise is never the random source
 

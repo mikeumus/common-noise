@@ -1,6 +1,6 @@
 # Common Noise
 
-> An open network of hardware random-number generators beside mesh radios. Early draft: one node is running and its data is public, there is nowhere for others to upload yet, and the network has no results.
+> An open network of hardware random-number generators beside mesh radios. Early draft: two nodes are running and their data is public, there is nowhere for others to upload yet, and the network has no results.
 
 - [Instructions for AI agents](https://mikeumus.github.io/common-noise/AGENTS.md): how to help a person join, with a computer that has a hardware generator or with only a mesh radio, and what to ask them first
 - [Radio-only guide](https://mikeumus.github.io/common-noise/radio/): log radio noise with a Meshtastic or MeshCore radio and no Raspberry Pi
