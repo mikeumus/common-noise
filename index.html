@@ -5,7 +5,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232440ff'/%3E%3Cg fill='%23fff3e4'%3E%3Ccircle cx='9' cy='10' r='3'/%3E%3Ccircle cx='22' cy='8' r='2'/%3E%3Ccircle cx='16' cy='17' r='4'/%3E%3Ccircle cx='8' cy='24' r='2'/%3E%3Ccircle cx='25' cy='23' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"></head><body>
 <header class="hero"><img src="media/hero.jpg" alt="A small radio with an antenna on a city rooftop at dawn, with specks of noise in the air around it">
-<nav><b>Common Noise</b><a href="#film">Film</a><a href="#uses">Uses</a><a href="#join">Join</a><a href="evidence/">Evidence</a><a href="https://github.com/mikeumus/common-noise">GitHub</a></nav>
+<nav><b>Common Noise</b><a href="#film">Film</a><a href="#uses">Uses</a><a href="#join">Join</a><a href="radio/">Radio only</a><a href="evidence/">Evidence</a><a href="https://github.com/mikeumus/common-noise">GitHub</a></nav>
 <div><h1>Give your mesh node a second job</h1><p class="lead">Common Noise is an open network of random-number generators sitting beside mesh radios. Joining takes one small program and no new firmware.</p>
 <div class="btns"><a class="btn" href="#join">Join with your node</a><a class="btn alt" href="#film">Watch the film</a></div></div></header>
 <div class="state"><p><b>Early draft.</b> No nodes are running yet. The program has had one clean 16-minute run on a real hardware generator, on an ARM Linux computer. It hasn’t been tried on a Raspberry Pi or with a radio. The first people to run it will be testing it, and <a href="https://github.com/mikeumus/common-noise/issues/new/choose">hearing what happened</a> is a real help.</p></div>
@@ -21,7 +21,7 @@
 <div><h3>Real noise for classrooms</h3><p>Every minute of hardware noise is stored with a control made from a public formula. Students can see for themselves how often “nothing” looks like something.</p><span class="tag">Comes with the first nodes</span></div>
 </div></div></section>
 
-<section class="band join" id="join"><div class="in"><h2>Join with your node</h2><p>You need a Raspberry Pi 4 or 5, or another Linux machine with a hardware random generator. A Meshtastic radio on USB or your network adds noise readings (firmware 2.7.18 or newer).</p>
+<section class="band join" id="join"><div class="in"><h2>Join with your node</h2><p>You need a Raspberry Pi 4 or 5, or another Linux machine with a hardware random generator. A Meshtastic or MeshCore radio on USB or your network adds noise readings.</p><p><b>Have a radio but no Pi?</b> A Mac or Linux computer can log its noise for the map. <a href="radio/" style="color:inherit">Follow the radio-only guide</a>.</p>
 <div class="two">
 <div class="card"><h3>Do it yourself</h3><ol>
 <li>Download the program. It’s one file, and you can <a href="https://github.com/mikeumus/common-noise/blob/main/common_noise.py">read it first</a>.<div class="cmd"><pre>mkdir -p ~/common-noise && cd ~/common-noise
@@ -30,7 +30,7 @@ curl -fLO https://mikeumus.github.io/common-noise/common_noise.py</pre><button>C
 python3 common_noise.py init</pre><button>Copy</button></div></li>
 <li>Let your user read the generator, then start counting. The first line needs admin rights and lasts until the next reboot.<div class="cmd"><pre>sudo chgrp "$(id -gn)" /dev/hwrng &amp;&amp; sudo chmod g+r /dev/hwrng
 python3 common_noise.py run</pre><button>Copy</button></div></li>
-<li>Or start with your radio connected.<div class="cmd"><pre>python3 -m venv ~/cn
+<li>Or start with a Meshtastic radio connected. For MeshCore, see the <a href="radio/">radio guide</a>.<div class="cmd"><pre>python3 -m venv ~/cn
 ~/cn/bin/pip install meshtastic
 ~/cn/bin/python common_noise.py run --radio usb</pre><button>Copy</button></div></li>
 <li>After 12 minutes, open a second terminal and check that it’s healthy.<div class="cmd"><pre>cd ~/common-noise
@@ -40,10 +40,10 @@ python3 common_noise.py health</pre><button>Copy</button></div></li></ol>
 <p><b>The instructions say to ask you before</b></p><ul><li>downloading or installing anything, or using admin rights</li><li>connecting to your radio</li><li>recording even a rough location</li><li>sending your data anywhere</li></ul>
 <p><b>And never to</b></p><ul><li>send test packets over the mesh</li><li>read or collect other people’s messages</li><li>go looking for patterns in the counts</li></ul></div>
 </div>
-<p class="sum" style="margin-top:28px;max-width:none">SHA-256 of <code>common_noise.py</code>: <code id="sha">f6fb32ccb4479f21a822b24959793c365c4ea6acd371d5064b406addea995fa0</code></p></div></section>
+<p class="sum" style="margin-top:28px;max-width:none">SHA-256 of <code>common_noise.py</code>: <code id="sha">da4b330184409bf3bc603976f22d382b998db659d37fbd049fe554bfaaabf2fd</code></p></div></section>
 
 <section class="band"><div class="in"><h2>Your messages stay out of it</h2><div class="keep">
-<div><h3>Kept on your computer</h3><ul><li>Random counts, once a second</li><li>Noise floor, channel use and uptime from your own radio</li><li>A random node id, and an area if you type one</li></ul></div>
+<div><h3>Kept on your computer</h3><ul><li>Random counts, once a second</li><li>Noise floor, channel use, uptime and channel settings from your own radio</li><li>A random node id, and an area if you type one</li></ul></div>
 <div><h3>Thrown away</h3><ul><li>Messages</li><li>Positions and names</li><li>Anything about other people’s nodes</li></ul></div>
 <div><h3>Worth knowing</h3><ul><li>Nothing is uploaded, and there is nowhere to send it yet. Once the first study’s rules are public, you can decide whether to contribute</li><li>While the program is connected to your radio, your phone app may miss messages</li><li>Every line is linked to the one before, so damage and careless edits show</li></ul></div>
 </div></div></section>
@@ -56,7 +56,7 @@ python3 common_noise.py health</pre><button>Copy</button></div></li></ol>
 <li class="todo"><b>Next</b>Two or three real nodes, side by side, to find what breaks</li>
 <li class="todo"><b>Then</b>Rules for the first study, published before anyone looks at the counts</li>
 <li class="todo"><b>After that</b>A way to contribute your data, if you want to</li></ul></div></section>
-<footer><p>Started by <a href="https://github.com/mikeumus">@mikeumus</a>. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome <a href="https://github.com/mikeumus/common-noise/issues">on GitHub</a>. Code, text and film are <a href="https://github.com/mikeumus/common-noise/blob/main/LICENSE">MIT</a>. Data contributed to the network will be <a href="https://github.com/mikeumus/common-noise/blob/main/DATA-LICENSE.md">CC0</a>.</p><p>Not affiliated with or endorsed by Meshtastic or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.</p><p>The random counts come from the computer’s own generator, never from radio noise. Neighbouring radios hear the same storms and machines, so their noise moves together for ordinary reasons.</p></footer>
+<footer><p>Started by <a href="https://github.com/mikeumus">@mikeumus</a>. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome <a href="https://github.com/mikeumus/common-noise/issues">on GitHub</a>. Code, text and film are <a href="https://github.com/mikeumus/common-noise/blob/main/LICENSE">MIT</a>. Data contributed to the network will be <a href="https://github.com/mikeumus/common-noise/blob/main/DATA-LICENSE.md">CC0</a>.</p><p>Not affiliated with or endorsed by Meshtastic, MeshCore or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.</p><p>The random counts come from the computer’s own generator, never from radio noise. Neighbouring radios hear the same storms and machines, so their noise moves together for ordinary reasons.</p></footer>
 <script src="chart.js"></script><script>
 for (const b of document.querySelectorAll('.cmd button')) b.onclick = async () => {
   const was = b.textContent;

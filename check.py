@@ -14,7 +14,7 @@ need = lambda ok, what: ok or bad.append(what)
 need(read("SHA256SUMS") == "".join("%s  %s\n" % (h, f) for f, h in sums.items()), "SHA256SUMS is out of date: run check.py --write")
 need('<code id="sha">%s<' % sums["common_noise.py"] in read("index.html"), "the hash on the page is out of date: run check.py --write")
 # every local link and picture exists
-for p in ("index.html", "evidence/index.html"):
+for p in ("index.html", "evidence/index.html", "radio/index.html"):
     for u in re.findall(r'(?:href|src|poster)="([^"]+)"', read(p)):
         u = html.unescape(u)
         if u.startswith(("https://mikeumus.github.io/common-noise/", "https://github.com/mikeumus/common-noise/blob/main/")):
@@ -31,6 +31,6 @@ num = lambda s: float(s.replace("−", "-").replace("+", ""))
 table = [(int(n), num(v)) for n, v in re.findall(r'<td class="n">(\d+)</td><td class="n">([−+][\d.]+)</td>', read("evidence/index.html"))]
 need(len(chart) == 7 and chart == table, "chart.js and the evidence table differ: %s / %s" % (chart, table))
 need(sum(n for n, _ in chart[1:]) == 3054, "the six other sets no longer add up to 3,054")
-for p in ("README.md", "AGENTS.md", "index.html", "llms.txt"):
+for p in ("README.md", "AGENTS.md", "index.html", "radio/index.html", "llms.txt"):
     need("—" not in read(p), "em dash in " + p)
 print("\n".join(bad) or "all good"); sys.exit(bool(bad))

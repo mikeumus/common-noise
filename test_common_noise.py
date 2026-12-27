@@ -1,5 +1,5 @@
 """Run: python3 -m unittest test_common_noise -v   (offline, no hardware)"""
-import contextlib, importlib, io, json, os, signal, subprocess, sys, tempfile, time, types, unittest
+import contextlib, importlib, importlib.util, io, json, os, signal, socket, struct, subprocess, sys, tempfile, threading, time, types, unittest
 from unittest import mock
 
 
@@ -147,6 +147,62 @@ class T(unittest.TestCase):
             subs["meshtastic.receive.telemetry"]({"from": 7, "decoded": {"telemetry": {"localStats": {"noiseFloor": -99}}}}, first)
             self.assertEqual(r.take()["noise_dbm"], -99)
             subs["meshtastic.connection.lost"](first); until(lambda: r.iface and r.iface is not first); self.assertTrue(first.closed)
+
+    def radio_only(self, n, feed, start=1_800_000_000):
+        """Run radio-only on the fake clock; feed(k) gives the radio's reading for minute k."""
+        k = iter(range(99)); link = types.SimpleNamespace(take=lambda: feed(next(k)), close=lambda: None, latest=None)
+        with mock.patch.object(self.c, "open_radio", lambda spec: link): return self.run_minutes(n, "--radio", "usb", "--radio-only", start=start)
+
+    def test_radio_only_logs_noise_and_leaves_the_counts_empty(self):
+        os.remove(self.dev); self.cli("init")
+        self.radio_only(16, lambda k: {"noise_dbm": -100 + k, "t": 1_800_000_000 + 60 * k, "via": "meshcore", "setup": "910.525/62.5/7"} if k > 13 else {})
+        rc, o = self.cli("verify", "--json"); v = json.loads(o)
+        self.assertEqual((rc, v["seconds"], v["missing_seconds"], v["radio_only_minutes"], v["radio_readings"]), (0, 0, 0, 16, 2))
+        h = json.loads(self.cli("health", "--json")[1]); self.assertEqual((h["verdict"], h["faults"]), ("ok", []))
+        n = json.loads(self.cli("noise", "--json")[1]); self.assertEqual((n["readings"], n["latest_dbm"], n["quietest_dbm"], n["setup"]), (2, -85, -86, "910.525/62.5/7"))
+
+    def test_radio_only_says_so_when_the_radio_is_silent(self):
+        self.cli("init"); self.assertEqual(json.loads(self.cli("noise", "--json")[1])["readings"], 0)
+        self.radio_only(10, lambda k: {}); self.assertIn("too early", self.cli("health")[1])
+        self.radio_only(15, lambda k: {"channel_pct": 2.0, "t": 1}, start=1_800_003_600); self.assertIn("no noise reading from the radio for 25 minutes", self.cli("health")[1])
+
+    def test_radio_only_needs_a_radio_and_refuses_a_mix(self):
+        self.cli("init")
+        for bad in (["--radio-only"], ["--radio-only", "--radio", "usb", "--practice"], ["--radio-only", "--radio", "usb", "--raw"], ["--practice", "--radio", "tcp:"], ["--practice", "--radio", "meshcore"], ["--practice", "--radio", "wifi:x"]):
+            with self.assertRaises(SystemExit) as e: self.cli("run", "--minutes", "1", *bad)
+            self.assertIn("--radio", str(e.exception))
+
+    @unittest.skipUnless(importlib.util.find_spec("meshcore"), "needs the meshcore package")
+    def test_meshcore_library_against_a_simulated_radio(self):
+        """The real MeshCore library, talking over TCP to a stand-in for the radio."""
+        asked, floor = [], [0]
+        srv = socket.create_server(("127.0.0.1", 0)); srv.settimeout(10)
+        def frame(b): return b">" + struct.pack("<H", len(b)) + b
+        info = bytes([5, 1, 20, 22]) + b"K" * 32 + struct.pack("<ii", 51500000, -120000) + bytes(4) + struct.pack("<II", 910525, 62500) + bytes([7, 5]) + b"SECRETNAME"
+        def serve():
+            s, _ = srv.accept(); buf = b""
+            with s:
+                while True:
+                    d = s.recv(500)
+                    if not d: return
+                    buf += d
+                    while len(buf) >= 3 and len(buf) >= 3 + struct.unpack("<H", buf[1:3])[0]:
+                        n = struct.unpack("<H", buf[1:3])[0]; c, buf = buf[3:3 + n], buf[3 + n:]; asked.append(c[0])
+                        if c[0] == 1: s.sendall(frame(info))
+                        if c[0] == 56:
+                            s.sendall(frame(bytes([24, 1]) + struct.pack("<hbbII", floor[0], -90, 20, 1, 2)))
+                            floor[0] = -104 if not floor[0] else -107
+        threading.Thread(target=serve, daemon=True).start(); out = io.StringIO()
+        with mock.patch.object(self.c.MeshCoreRadio, "EVERY", .3), mock.patch.object(self.c.MeshCoreRadio, "RETRY", .2), contextlib.redirect_stdout(out):
+            r = self.c.open_radio("meshcore-tcp:127.0.0.1:%d" % srv.getsockname()[1]); got, end = [], time.time() + 8
+            while len(got) < 2 and time.time() < end:
+                v = r.take(); got += [v] if v else []; time.sleep(.02)
+            r.close()
+        srv.close(); self.assertFalse(r.thread.is_alive(), "did not stop")
+        self.assertEqual([g["noise_dbm"] for g in got], [-104, -107])       # the first answer, 0, means "not measured yet"
+        self.assertEqual((got[0]["via"], got[0]["setup"]), ("meshcore", "910.525/62.5/7"))
+        self.assertEqual(set(got[0]), {"noise_dbm", "t", "via", "setup"}); self.assertNotIn("SECRET", json.dumps(got))
+        self.assertEqual(set(asked), {1, 56})                               # hello and statistics; nothing that transmits
 
     def test_control_is_public_and_fixed(self):
         self.assertEqual(self.c.control("cn-00000000", 1800000000), self.c.control("cn-00000000", 1800000000))

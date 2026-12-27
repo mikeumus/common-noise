@@ -1,6 +1,6 @@
 # Common Noise
 
-Common Noise is an open network of hardware random-number generators sitting beside mesh radios such as Meshtastic nodes. Each node counts random bits once a second, on the same clock, and keeps a record in which later changes show. With a radio attached, the same record also logs how noisy the airwaves are.
+Common Noise is an open network of hardware random-number generators sitting beside mesh radios such as Meshtastic and MeshCore nodes. Each node counts random bits once a second, on the same clock, and keeps a record in which later changes show. With a radio attached, the same record also logs how noisy the airwaves are.
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
@@ -8,7 +8,9 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 ## Join
 
-You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio on USB or on your network adds noise readings. It keeps its normal firmware, version 2.7.18 or newer.
+You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio (firmware 2.7.18 or newer) or a MeshCore companion radio (1.11 or newer) on USB or on your network adds noise readings. It keeps its normal firmware.
+
+**Have a radio but no Pi?** Any Mac or Linux computer can log its noise. See [Radio only](#radio-only).
 
 ```sh
 mkdir -p ~/common-noise && cd ~/common-noise
@@ -33,11 +35,26 @@ python3 -m venv ~/cn
 ~/cn/bin/python common_noise.py run --radio usb     # or --radio tcp:HOST
 ```
 
+For MeshCore, install `meshcore` (Python 3.10 or newer) and use `--radio meshcore:usb`, `--radio meshcore:PORT` or `--radio meshcore-tcp:HOST`.
+
 **After 12 minutes**, open a second terminal and run `cd ~/common-noise && python3 common_noise.py health`. It says `ok` or names a fault. It never shows scores, so nobody is tempted to hunt for patterns by eye.
 
 **To keep it running after a reboot**, use [`common-noise.service`](common-noise.service). The steps are at the top of the file.
 
 **No Pi?** After `init`, `run --practice` works on any Mac or Linux computer. Practice data is marked and never counted.
+
+## Radio only
+
+A radio by itself can add to the noise map, but not to the random counts. Those need a hardware generator in the computer. [The radio guide](https://mikeumus.github.io/common-noise/radio/) covers setup, supported radios and common problems.
+
+```sh
+~/cn/bin/python common_noise.py init
+~/cn/bin/python common_noise.py run --radio usb --radio-only             # Meshtastic
+~/cn/bin/python common_noise.py run --radio meshcore:usb --radio-only    # MeshCore
+~/cn/bin/python common_noise.py noise                                    # in a second terminal: what it has heard
+```
+
+Software-defined radios, LoRaWAN gateways, ham radios, Wi-Fi cards and Bluetooth connections aren't supported yet. If yours reports its noise floor in dBm, [tell us](https://github.com/mikeumus/common-noise/issues/new/choose).
 
 ## What it does with your data
 
@@ -46,11 +63,11 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. The program h
 | Kept | Thrown away |
 |---|---|
 | Random counts, once a second | Messages |
-| Noise floor, channel use and uptime from your own radio | Positions and names |
+| Noise floor, channel use, uptime and channel settings from your own radio | Positions and names |
 | A random node id, plus an area if you type one | Anything about other people's nodes |
 
 - **Your phone app may miss messages.** A radio hands each incoming message to one connected app. While `--radio` is on, that may be this program, which discards it. Use a second radio, or run without `--radio`.
-- **The Meshtastic library sees more than we keep.** It receives whatever your radio passes to a connected app. This program keeps three numbers and drops the rest.
+- **The radio library sees more than we keep.** It receives whatever your radio passes to a connected app. This program keeps the fields above and drops the rest.
 - **`--area` is optional.** It's exported with your data, so keep it as coarse as a country or city.
 
 ## What a few small changes could unlock
@@ -82,11 +99,11 @@ One line of JSON a minute, in a file per UTC day:
 | `v`, `app` | Format version, and the first 12 characters of the program file's SHA-256 |
 | `node`, `seq`, `prev` | Node id, line number, and the SHA-256 of the line before |
 | `minute` | Unix time of the start of the minute |
-| `source` | The generator's driver name, or `practice` |
+| `source` | The generator's driver name, `practice`, or `radio-only` |
 | `clock` | `synced` if systemd reported a network-set clock at the start and end of the minute, otherwise `unknown` |
-| `ones` | 60 counts of ones in 200 bits; `null` marks a missed second |
+| `ones` | 60 counts of ones in 200 bits; `null` marks a missed second. All `null` in a `radio-only` line |
 | `control` | 60 counts from a public formula that anyone can recompute |
-| `radio` | Latest noise floor, channel use and uptime, if a new reading arrived |
+| `radio` | The latest reading, if a new one arrived: `noise_dbm`, and `channel_pct` and `uptime_s` from Meshtastic. `via` is the radio system and `setup` is its region and preset, or MHz/kHz/spreading factor |
 
 - **Fresh bits:** the program throws away up to 2 KB before each count, because the chip and the kernel both keep a queue of older bits.
 - **The chain has a limit.** It shows damage and careless edits. It can't stop an owner rewriting the whole file, unless a copy or a timestamp exists somewhere else.
@@ -98,4 +115,4 @@ One line of JSON a minute, in a file per UTC day:
 
 Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise`. The film's source is in [`film/`](film).
 
-Common Noise is not affiliated with or endorsed by Meshtastic or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.
+Common Noise is not affiliated with or endorsed by Meshtastic, MeshCore or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Common Noise node: log a hardware random generator, once a second, beside a mesh radio.
+"""Common Noise node: log a hardware random generator, once a second, beside a mesh radio. Or log just the radio's noise reading.
 
   common_noise.py check  [--json]                 what this computer can contribute; changes nothing
   common_noise.py init   [--area "text"]          make a random node id (area is optional, coarse, typed by you)
-  common_noise.py run    [--radio usb|usb:PORT|tcp:HOST] [--raw] [--practice] [--minutes N]
+  common_noise.py run    [--radio RADIO] [--radio-only] [--raw] [--practice] [--minutes N]
+  common_noise.py noise  [--json]                 what your radio has heard in the last day
   common_noise.py verify [--json]                 check every record; exit 1 on damage
   common_noise.py health [--json]                 uptime and gross faults only (no scores, on purpose)
   common_noise.py export DIR                      copy records plus SHA256SUMS; sends nothing anywhere
@@ -13,11 +14,15 @@ Each second: read 25 fresh bytes (200 bits) from /dev/hwrng and count the ones. 
 formula, so anyone can recompute it: if an analysis finds an "effect" in the control, the analysis is wrong. One line is written a
 minute, and each line holds the sha256 of the line before it, so later edits show.
 
-It never uploads, never transmits by radio, and keeps only three numbers from the radio: noise floor, channel use and uptime, from
-your own node. Messages, positions, names and other people's nodes are ignored.
-Python 3.9+ on Linux or macOS, standard library only. --radio also needs the `meshtastic` package. Data folder: $COMMON_NOISE_DIR or ~/.common-noise
+RADIO is usb, usb:PORT or tcp:HOST for Meshtastic, and meshcore:usb, meshcore:PORT or meshcore-tcp:HOST for MeshCore.
+--radio-only needs no generator: it logs the radio's noise reading for the map and leaves the random counts empty.
+
+It never uploads and never transmits by radio. From your own radio it keeps the noise floor, channel use, uptime and channel settings
+(region or frequency, and bandwidth, without which noise readings can't be compared). Messages, positions, names and other people's
+nodes are ignored.
+Python 3.9+ on Linux or macOS, standard library only. --radio also needs the `meshtastic` or `meshcore` package. Data folder: $COMMON_NOISE_DIR or ~/.common-noise
 """
-import argparse, base64, hashlib, json, os, secrets, shutil, signal, sys, threading, time
+import argparse, asyncio, base64, hashlib, json, os, secrets, shutil, signal, sys, threading, time
 
 VERSION = 1
 BYTES = 25                                    # 200 bits a second
@@ -73,46 +78,75 @@ def radio_fields(packet, my_num):
     return out or None
 
 
-class Radio:
-    """Connects in the background and keeps trying, so a missing or unplugged radio never holds up the counting."""
+def need(package):
+    sys.exit("this radio needs the `%s` package: python3 -m venv ~/cn && ~/cn/bin/pip install %s, then use ~/cn/bin/python" % (package, package))
+
+
+class Link:
+    """Keeps a radio connected in the background, so a missing or unplugged radio never holds up the counting."""
     RETRY = 60
+    via, first = "", ""
+
+    def begin(self):
+        self.latest, self.iface, self.setup, self.lock, self.closing = None, None, None, threading.Lock(), False
+        self.thread = threading.Thread(target=self.keep, daemon=True); self.thread.start()
+
+    def keep(self):
+        while not self.closing:
+            try:
+                why = self.session()
+            except (Exception, SystemExit) as e:  # the libraries exit the program on some errors; counting must go on
+                why = str(e) or type(e).__name__
+            self.iface = None
+            if not self.closing:
+                print("radio: %s. Still running; trying again in %d s" % (why, self.RETRY), flush=True)
+                time.sleep(self.RETRY)
+
+    def put(self, f):
+        with self.lock:
+            self.latest = dict(f, t=int(time.time()), via=self.via, **({"setup": self.setup} if self.setup else {}))
+
+    def take(self):
+        with self.lock:
+            v, self.latest = self.latest, None
+        return v or {}
+
+    def close(self):
+        self.closing = True
+
+
+class Radio(Link):
+    """Meshtastic. The radio hands out its own statistics every 15 minutes."""
+    via = "meshtastic"
 
     def __init__(self, spec):
         self.kind, _, self.where = spec.partition(":")
-        if self.kind not in ("usb", "tcp") or (self.kind == "tcp" and not self.where):
-            sys.exit("--radio takes usb, usb:PORT or tcp:HOST")
         try:
             from pubsub import pub            # installed with meshtastic
             import meshtastic.serial_interface, meshtastic.tcp_interface
         except ImportError:
-            sys.exit("--radio needs the Meshtastic package: python3 -m venv ~/cn && ~/cn/bin/pip install meshtastic, then use ~/cn/bin/python")
-        self.serial, self.tcp = meshtastic.serial_interface.SerialInterface, meshtastic.tcp_interface.TCPInterface
-        self.latest, self.iface, self.lock, self.lost = None, None, threading.Lock(), threading.Event()
+            need("meshtastic")
+        self.serial, self.tcp, self.lost = meshtastic.serial_interface.SerialInterface, meshtastic.tcp_interface.TCPInterface, threading.Event()
         pub.subscribe(self.on_packet, "meshtastic.receive.telemetry")
         pub.subscribe(self.on_lost, "meshtastic.connection.lost")
-        threading.Thread(target=self.keep, daemon=True).start()
+        self.begin()
 
-    def connect(self):
+    def session(self):
+        self.lost.clear()
         # noNodes: ask the radio not to send its list of other people's nodes
         i = self.serial(devPath=self.where or None, noNodes=True) if self.kind == "usb" else self.tcp(hostname=self.where, noNodes=True)
         if getattr(i, "myInfo", None) is None:   # the library returns quietly when it finds no radio
             raise OSError("no radio found")
-        return i
-
-    def keep(self):
-        while True:
-            self.lost.clear()
-            try:
-                self.iface = self.connect()
-                print("radio connected; its first noise reading can take 15 minutes", flush=True)
-                self.lost.wait()
-                why = "connection lost"
-                self.iface.close()
-            except (Exception, SystemExit) as e:  # the library exits the program on some errors; counting must go on
-                why = str(e) or type(e).__name__
-            self.iface = None
-            print("radio: %s. Counting goes on; trying again in %d s" % (why, self.RETRY), flush=True)
-            time.sleep(self.RETRY)
+        try:                                  # region and channel shape, such as US/LONG_FAST
+            c = i.localNode.localConfig.lora; name = lambda f: c.DESCRIPTOR.fields_by_name[f].enum_type.values_by_number[getattr(c, f)].name
+            self.setup = "%s/%s" % (name("region"), name("modem_preset") if c.use_preset else "%s/%s" % (c.bandwidth, c.spread_factor))
+        except (AttributeError, KeyError):
+            self.setup = None
+        self.iface = i
+        print("radio connected; its first noise reading can take 15 minutes", flush=True)
+        self.lost.wait()
+        i.close()
+        return "connection lost"
 
     def on_lost(self, interface):
         if interface is self.iface:
@@ -121,13 +155,79 @@ class Radio:
     def on_packet(self, packet, interface):
         f = radio_fields(packet, getattr(getattr(interface, "myInfo", None), "my_node_num", None))
         if f:
-            with self.lock:
-                self.latest = dict(f, t=int(time.time()))
+            self.put(f)
 
-    def take(self):
-        with self.lock:
-            v, self.latest = self.latest, None
-        return v or {}
+    def close(self):
+        self.closing = True
+        if self.iface:
+            t = threading.Thread(target=self.iface.close, daemon=True); t.start(); t.join(3)
+
+
+class MeshCoreRadio(Link):
+    """MeshCore companion radio. We ask it for its statistics once a minute; it answers over the cable or network, not by radio."""
+    via, EVERY = "meshcore", 60
+
+    def __init__(self, spec):
+        self.kind, _, self.where = spec.partition(":")
+        try:
+            import meshcore
+        except ImportError:
+            need("meshcore")
+        self.lib = meshcore.MeshCore
+        self.begin()
+
+    def port(self):
+        if self.where != "usb":
+            return self.where
+        from serial.tools import list_ports   # installed with meshcore
+        found = [p.device for p in list_ports.comports() if p.vid]
+        if len(found) != 1:
+            raise OSError("no radio found on USB" if not found else "several USB devices; name one, such as meshcore:" + found[0])
+        return found[0]
+
+    def session(self):
+        return asyncio.run(self.talk())
+
+    async def talk(self):
+        if self.kind == "meshcore":
+            mc = await self.lib.create_serial(self.port())
+        else:
+            host, _, port = self.where.partition(":")
+            mc = await self.lib.create_tcp(host, int(port or 5000))
+        if mc is None:
+            raise OSError("no answer; the radio needs MeshCore's companion firmware")
+        try:
+            i = mc.self_info or {}
+            self.setup = "%s/%s/%s" % (i["radio_freq"], i["radio_bw"], i["radio_sf"]) if i.get("radio_freq") else None   # MHz/kHz/spreading factor
+            self.iface, misses = mc, 0
+            print("radio connected; it is asked for a noise reading once a minute", flush=True)
+            while not self.closing:
+                e = await mc.commands.get_stats_radio()
+                n = (getattr(e, "payload", None) or {}).get("noise_floor") if e else None
+                misses = 0 if n is not None else misses + 1
+                if misses == 3:
+                    return "it gives no noise reading; the firmware may be older than 1.11, or the connection was lost"
+                if n:                         # 0 means it has not measured one yet
+                    self.put({"noise_dbm": n})
+                end = time.monotonic() + self.EVERY
+                while time.monotonic() < end and not self.closing:
+                    await asyncio.sleep(min(.25, self.EVERY))
+            return "closed"
+        finally:
+            await mc.disconnect()
+
+    def close(self):
+        self.closing = True
+        self.thread.join(3)
+
+
+def open_radio(spec):
+    kind, _, where = spec.partition(":")
+    if kind == "usb" or (kind == "tcp" and where):
+        return Radio(spec)
+    if kind in ("meshcore", "meshcore-tcp") and where:
+        return MeshCoreRadio(spec)
+    sys.exit("--radio takes usb, usb:PORT, tcp:HOST, meshcore:usb, meshcore:PORT or meshcore-tcp:HOST")
 
 
 # ---------------------------------------------------------------- records
@@ -176,13 +276,17 @@ def write(rec):
 
 def run(a):
     cfg = config() or sys.exit("run `init` first")
-    if a.practice:
+    if a.radio_only:
+        if not a.radio or a.practice or a.raw:
+            sys.exit("--radio-only goes with --radio, and not with --practice or --raw")
+        read, source = (lambda: None), "radio-only"
+    elif a.practice:
         read, source = (lambda: os.urandom(BYTES)), "practice"
     else:
         try:
             dev = open(HWRNG, "rb", buffering=0)
         except OSError as e:
-            sys.exit("cannot read %s (%s). Run `check` for what to do, or try --practice." % (HWRNG, e.strerror))
+            sys.exit("cannot read %s (%s). Run `check` for what to do, or use --radio-only or --practice." % (HWRNG, e.strerror))
 
         def read():
             try:
@@ -201,7 +305,7 @@ def run(a):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit("already running")
-    radio = Radio(a.radio) if a.radio else None
+    radio = open_radio(a.radio) if a.radio else None
     recover()
     with open(os.path.abspath(__file__), "rb") as f:
         app = hashlib.sha256(f.read()).hexdigest()[:12]   # which version of this program wrote the line
@@ -239,17 +343,17 @@ def run(a):
         b = read()
         if b and len(b) == BYTES:                          # a short or empty read stays a gap; nothing is made up
             hw[s - m], raw[s - m] = ones(b), b
-    if minute is not None and any(x is not None for x in hw):
+    if minute is not None and (any(x is not None for x in hw) or (a.radio_only and radio.latest)):
         flush()
     print("\nstopped; %d minutes written" % done, flush=True)
-    if radio and radio.iface:
-        t = threading.Thread(target=radio.iface.close, daemon=True); t.start(); t.join(3)
+    if radio:
+        radio.close()
     return 0
 
 
 def verify():
     prev, seq, problems = GENESIS, 0, []
-    st = dict(minutes=0, practice_minutes=0, seconds=0, missing_seconds=0, radio_readings=0, clock_synced_minutes=0, first=None, last=None)
+    st = dict(minutes=0, practice_minutes=0, radio_only_minutes=0, seconds=0, missing_seconds=0, radio_readings=0, clock_synced_minutes=0, first=None, last=None)
     seen = set()
     for f, i, raw in lines():
         seq += 1; at = "%s:%d " % (f, i)
@@ -262,8 +366,10 @@ def verify():
             if len(r["ones"]) != 60 or any(x is not None and not 0 <= x <= 200 for x in r["ones"]): problems.append(at + "bad counts")
             if r["control"] != [control(r["node"], r["minute"] + k) for k in range(60)]: problems.append(at + "control does not match its formula")
             if r.get("raw") and [None if b is None else ones(base64.b64decode(b)) for b in r["raw"]] != r["ones"]: problems.append(at + "raw bits do not match counts")
-            got = sum(x is not None for x in r["ones"])
-            st["minutes"] += 1; st["practice_minutes"] += r["source"] == "practice"; st["seconds"] += got; st["missing_seconds"] += 60 - got
+            got, alone = sum(x is not None for x in r["ones"]), r["source"] == "radio-only"
+            if alone and got: problems.append(at + "counts in a radio-only line")
+            st["minutes"] += 1; st["practice_minutes"] += r["source"] == "practice"; st["radio_only_minutes"] += alone
+            st["seconds"] += got; st["missing_seconds"] += 0 if alone else 60 - got
             st["clock_synced_minutes"] += r.get("clock") == "synced"
             st["radio_readings"] += bool(r.get("radio")); st["first"] = st["first"] or r["minute"]; st["last"] = r["minute"]
         except (ValueError, KeyError, TypeError) as e:
@@ -275,27 +381,49 @@ def verify():
 def health():
     """Uptime and faults that no working generator shows. Scores are left out so nobody goes looking for patterns by eye."""
     problems, st = verify()
-    c, stuck, last, faults, radio, seen = [], 0, None, [], "off", None
+    c, stuck, last, faults, radio, seen, alone, quiet = [], 0, None, [], "off", None, False, 0
     for _, _, raw in lines():
         try:
             rec = json.loads(raw); vals = [x for x in rec["ones"] if x is not None]
         except (ValueError, KeyError, TypeError):
             continue
-        r = rec.get("radio"); seen = rec["minute"] if r else seen
-        radio = "off" if r is None else "no reading yet (they come every 15 minutes)" if seen is None else "last reading %d minutes before the last record" % ((rec["minute"] - seen) // 60)
+        r = rec.get("radio"); alone = rec.get("source") == "radio-only"
+        if r and (r.get("noise_dbm") or not alone):
+            seen, quiet = rec["minute"], 0
+        else:
+            quiet += 1
+        radio = "off" if r is None else "no reading yet (Meshtastic sends one every 15 minutes, MeshCore one a minute)" if seen is None else "last reading %d minutes before the last record" % ((rec["minute"] - seen) // 60)
         for x in vals:
             stuck = stuck + 1 if x == last else 1
             last = x
             if stuck == 12: faults.append("same count 12 seconds in a row")
         c += vals
-    if st["minutes"] > 1 and not vals:
+    if alone and quiet > 20:
+        faults.append("no noise reading from the radio for %d minutes" % quiet)
+    if st["minutes"] > 1 and not alone and not vals:
         faults.append("the generator gave nothing in the last minute")
     if len(c) >= 600:
         mean = sum(c) / len(c); var = sum((x - mean) ** 2 for x in c) / len(c)
         if abs(mean - 100) > 1: faults.append("counts are strongly biased")
         if not 35 < var < 70: faults.append("spread is far from a fair coin's")
     return dict(st, chain="intact" if not problems else "%d problems" % len(problems), radio=radio, faults=sorted(set(faults)),
-                verdict="attention" if problems or faults else "ok" if len(c) >= 600 else "too early (needs 10 minutes)")
+                verdict="attention" if problems or faults else "ok" if (seen is not None if alone else len(c) >= 600) else "too early (waiting for a noise reading)" if alone else "too early (needs 10 minutes)")
+
+
+def noise():
+    """The radio's own readings, last 24 hours. Unlike the counts, these are fine to look at: they are not part of any blind test."""
+    got = []
+    for _, _, raw in lines():
+        try:
+            r = json.loads(raw).get("radio") or {}
+        except (ValueError, AttributeError):
+            continue
+        if r.get("noise_dbm"):
+            got.append((r["t"], r["noise_dbm"], r.get("setup")))
+    got = [g for g in got if g[0] > got[-1][0] - 86400 and g[2] == got[-1][2]]   # one day, one channel setting
+    v = sorted(g[1] for g in got)
+    return dict(readings=len(v), latest_dbm=got[-1][1] if got else None, quietest_dbm=v[0] if v else None, typical_dbm=v[len(v) // 2] if v else None,
+                noisiest_dbm=v[-1] if v else None, setup=got[-1][2] if got else None, note="closer to zero is noisier" if v else "no noise reading yet")
 
 
 def check():
@@ -308,11 +436,10 @@ def check():
                 out["hwrng_readable"] = len(f.read(BYTES)) == BYTES
         except OSError as e:
             denied = isinstance(e, PermissionError)
-    try:
-        import meshtastic; out["meshtastic_package"] = True
-    except ImportError:
-        out["meshtastic_package"] = False
-    out["next"] = ("no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. `init` then `run --practice` lets you try the program" if not out["hwrng"]
+    from importlib.util import find_spec
+    for m in ("meshtastic", "meshcore"):
+        out[m + "_package"] = find_spec(m) is not None
+    out["next"] = ("no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. With a Meshtastic or MeshCore radio you can still log noise: `init`, then `run --radio usb --radio-only`. `run --practice` lets you try the program" if not out["hwrng"]
                    else "give your user read access until the next reboot:  sudo chgrp \"$(id -gn)\" /dev/hwrng && sudo chmod g+r /dev/hwrng" if denied
                    else "the generator is there but gives no data; its driver may not be working on this computer" if not out["hwrng_readable"]
                    else "init" if not out["node"] else "run")
@@ -337,11 +464,11 @@ def export(dest):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(dest="cmd", required=True)
-    for c in ("check", "verify", "health"):
+    for c in ("check", "verify", "health", "noise"):
         s.add_parser(c).add_argument("--json", action="store_true")
     s.add_parser("init").add_argument("--area", default="", help="optional and coarse, such as a country or city; it is exported with your data")
     r = s.add_parser("run")
-    r.add_argument("--radio"); r.add_argument("--raw", action="store_true"); r.add_argument("--practice", action="store_true"); r.add_argument("--minutes", type=int, default=0)
+    r.add_argument("--radio"); r.add_argument("--radio-only", action="store_true"); r.add_argument("--raw", action="store_true"); r.add_argument("--practice", action="store_true"); r.add_argument("--minutes", type=int, default=0)
     s.add_parser("export").add_argument("dir")
     a = p.parse_args(argv)
     if a.cmd == "run":
@@ -361,7 +488,7 @@ def main(argv=None):
     if a.cmd == "verify":
         problems, st = verify(); out = dict(st, problems=problems[:20], problem_count=len(problems)); rc = 1 if problems else 0
     else:
-        out = check() if a.cmd == "check" else health(); rc = 0
+        out = dict(check=check, health=health, noise=noise)[a.cmd](); rc = 0
     if a.json:
         print(json.dumps(out))
     else:

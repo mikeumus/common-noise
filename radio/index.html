@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Got a radio? Common Noise</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Log how noisy the airwaves are with a Meshtastic or MeshCore radio and an ordinary Mac or Linux computer. No Raspberry Pi needed.">
+<link rel="canonical" href="https://mikeumus.github.io/common-noise/radio/"><meta property="og:type" content="website"><meta property="og:url" content="https://mikeumus.github.io/common-noise/radio/"><meta property="og:title" content="Got a radio? Common Noise"><meta property="og:description" content="Log how noisy the airwaves are with a Meshtastic or MeshCore radio and an ordinary Mac or Linux computer. No Raspberry Pi needed."><meta property="og:image" content="https://mikeumus.github.io/common-noise/media/share.jpg"><meta property="og:image:alt" content="A small radio on a city rooftop at dawn, with the words: Your radio hears noise. Let’s share it."><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232440ff'/%3E%3Cg fill='%23fff3e4'%3E%3Ccircle cx='9' cy='10' r='3'/%3E%3Ccircle cx='22' cy='8' r='2'/%3E%3Ccircle cx='16' cy='17' r='4'/%3E%3Ccircle cx='8' cy='24' r='2'/%3E%3Ccircle cx='25' cy='23' r='3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../style.css"></head><body>
+<nav class="top"><a href="../">Common Noise</a><a href="../#join">Join</a><a href="https://github.com/mikeumus/common-noise">GitHub</a></nav>
+<main class="page"><h1>Got a radio? Log its noise</h1>
+<p class="lead">Your mesh radio already measures how noisy the airwaves are around it. With a Mac or Linux computer beside it, you can keep that number for a public map of radio noise. You don’t need a Raspberry Pi.</p>
+<div class="note"><p><b>Nobody has tried this on a real radio yet.</b> It passes its tests, including one where the real MeshCore library talks to a simulated radio. If you run it, <a href="https://github.com/mikeumus/common-noise/issues/new/choose">please tell us what happened</a>.</p></div>
+<h2>Which radios work</h2>
+<div class="scroll wide"><table><thead><tr><th>Radio</th><th>Connect by</th><th>Firmware</th><th>A new reading</th></tr></thead><tbody>
+<tr><td><b>Meshtastic</b></td><td>USB, or its address on your network</td><td>2.7.18 or newer</td><td>Every 15 minutes</td></tr>
+<tr><td><b>MeshCore</b></td><td>USB, or its address on your network, with the companion firmware</td><td>1.11 or newer</td><td>Every minute</td></tr>
+<tr><td><b>Anything else</b></td><td colspan="3">Not yet. That includes software-defined radios, LoRaWAN gateways, ham radios, Wi-Fi cards and Bluetooth connections. If yours reports its noise floor in dBm, <a href="https://github.com/mikeumus/common-noise/issues/new/choose">tell us about it</a>.</td></tr></tbody></table></div>
+<h2>What a radio can and can’t add</h2>
+<ul><li><b>It can add to the noise map.</b> Each reading is kept with the time and your channel settings.</li>
+<li><b>It can’t supply the random numbers.</b> Nearby radios hear the same storms and machines, so their noise rises and falls together. The random counts need a hardware generator in the computer, as in a Raspberry Pi 4 or 5. If yours has one, <a href="../#join">do both jobs at once</a>.</li></ul>
+<h2>Do it yourself</h2>
+<ol><li>Download the program. It’s one file, and you can <a href="https://github.com/mikeumus/common-noise/blob/main/common_noise.py">read it first</a>.<div class="cmd"><pre>mkdir -p ~/common-noise &amp;&amp; cd ~/common-noise
+curl -fLO https://mikeumus.github.io/common-noise/common_noise.py</pre><button>Copy</button></div></li>
+<li>Install the library for your radio. MeshCore’s needs Python 3.10 or newer.<p><b>Meshtastic</b></p><div class="cmd"><pre>python3 -m venv ~/cn &amp;&amp; ~/cn/bin/pip install meshtastic</pre><button>Copy</button></div><p><b>MeshCore</b></p><div class="cmd"><pre>python3 -m venv ~/cn &amp;&amp; ~/cn/bin/pip install meshcore</pre><button>Copy</button></div></li>
+<li>Plug the radio in, make a random node id, and start.<p><b>Meshtastic</b></p><div class="cmd"><pre>~/cn/bin/python common_noise.py init
+~/cn/bin/python common_noise.py run --radio usb --radio-only</pre><button>Copy</button></div><p><b>MeshCore</b></p><div class="cmd"><pre>~/cn/bin/python common_noise.py init
+~/cn/bin/python common_noise.py run --radio meshcore:usb --radio-only</pre><button>Copy</button></div><p>For a radio on your network, use <code>--radio tcp:ADDRESS</code> for Meshtastic or <code>--radio meshcore-tcp:ADDRESS</code> for MeshCore.</p></li>
+<li>Open a second terminal and see what it has heard. A first reading can take 16 minutes on Meshtastic, or a minute or two on MeshCore.<div class="cmd"><pre>cd ~/common-noise
+~/cn/bin/python common_noise.py noise</pre><button>Copy</button></div></li></ol>
+<p>Leave it running for as long as you like. Gaps are fine, so a laptop that sleeps is still useful.</p>
+<h2>Reading the number</h2>
+<p>Noise is measured in dBm, and it’s negative. Closer to zero means noisier: −95 is noisier than −110. Compare your own readings over time before comparing them with someone else’s. Antennas, radios and channel settings all change the number, and Meshtastic and MeshCore measure it in different ways.</p>
+<h2>If it doesn’t work</h2>
+<ul><li><b>“Permission denied” on Linux:</b> your user can’t open USB serial ports yet. On most systems, run <code>sudo usermod -aG dialout "$USER"</code>, then log out and back in.</li>
+<li><b>“No radio found”:</b> try another cable. Many USB cables only carry power.</li>
+<li><b>“Several USB devices”:</b> name the port, such as <code>--radio meshcore:/dev/ttyACM0</code>. For Meshtastic, use <code>--radio usb:/dev/ttyACM0</code>.</li>
+<li><b>“It gives no noise reading”:</b> your MeshCore firmware is probably older than 1.11.</li></ul>
+<h2>Or hand it to your agent</h2>
+<p>Paste this into an AI agent that can run commands on the computer beside your radio. It points to <a href="../AGENTS.md">instructions written for agents</a>.</p><div class="cmd"><pre class="wrap">Read https://mikeumus.github.io/common-noise/AGENTS.md and help me log radio noise for Common Noise with the radio connected to this computer. I only want the radio part. Ask me before you download or install anything, use admin rights, connect to my radio, or send anything anywhere.</pre><button>Copy</button></div>
+<h2>What it keeps</h2>
+<ul><li><b>Kept on your computer:</b> the noise reading, channel use and uptime where the radio gives them, channel settings such as region or frequency, a random node id, and an area if you type one.</li>
+<li><b>Thrown away:</b> messages, positions, names, and anything about other people’s nodes. The library may see some of these. This program doesn’t save them.</li>
+<li><b>Nothing is sent.</b> The program doesn’t transmit by radio or upload anything, and there’s nowhere to send readings yet. The map comes later.</li>
+<li><b>Your phone app may miss messages</b> or fail to connect while the program is using the radio.</li></ul></main>
+<footer><p>Not affiliated with or endorsed by Meshtastic or MeshCore. Meshtastic® is a registered trademark of Meshtastic LLC.</p></footer>
+<script>
+for (const b of document.querySelectorAll('.cmd button')) b.onclick = async () => {
+  const was = b.textContent;
+  try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Couldn’t copy. Select the text instead' }
+  setTimeout(() => b.textContent = was, 2200) };
+</script></body></html>
