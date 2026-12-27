@@ -39,7 +39,7 @@ For a person with a radio and no hardware generator, on a Mac or Linux computer.
 
 | Radio | Package | `--radio` | Needs | First reading |
 |---|---|---|---|---|
-| Meshtastic | `meshtastic` | `usb`, `usb:PORT` or `tcp:HOST` | firmware 2.7.18 or newer | up to 16 minutes |
+| Meshtastic | `meshtastic` | `usb`, `usb:PORT` or `tcp:HOST` | firmware 2.7.25 or newer | up to 16 minutes |
 | MeshCore, companion firmware | `meshcore` (Python 3.10+) | `meshcore:usb`, `meshcore:PORT` or `meshcore-tcp:HOST` | firmware 1.11 or newer | 1 to 2 minutes |
 | Anything else, or Bluetooth | none | none | Not supported. Say so and stop. Do not write a converter or guess a dBm value | |
 

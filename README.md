@@ -8,7 +8,7 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 ## Join
 
-You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio (firmware 2.7.18 or newer) or a MeshCore companion radio (1.11 or newer) on USB or on your network adds noise readings. It keeps its normal firmware.
+You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio (firmware 2.7.25 or newer) or a MeshCore companion radio (1.11 or newer) on USB or on your network adds noise readings. It keeps its normal firmware.
 
 **Have a radio but no Pi?** Any Mac or Linux computer can log its noise. See [Radio only](#radio-only).
 
