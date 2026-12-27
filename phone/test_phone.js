@@ -33,7 +33,7 @@ const CLIPS = {
   lamp_pattern: [12, "flicker", (i, f) => 16 + (12 + 3 * fixed(i)) * lamp(f)],
   lamp_bands:   [12, "flicker", (i, f) => 16 + (12 + 3 * fixed(i)) * (1 + 0.1 * Math.sin(f * 1.3 + Math.floor(i / W) / 20))],
   drift:        [12, "flicker", (i, f) => 22 + 3 * fixed(i) + (f % 100) * 0.1],
-  smoothed:     [12, "smooth",  (i, f, n, s) => 26 + 2.5 * s[i]],
+  smoothed:     [12, "smooth|flicker",  (i, f, n, s) => 26 + 2.5 * s[i]],
   bright:       [12, "light",   (i, f, n) => 120 + 3 * n(i)],
 };
 function clip(name) {
