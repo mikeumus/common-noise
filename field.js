@@ -1,8 +1,9 @@
 // The noise field: one dot per recorded minute. A dot sits at its minute's
 // time, at a height equal to the mean number of 1-bits its 60 bytes held
 // (100 = perfectly even), and is tinted by how far it strays from even.
-// The whole field breathes and a slow sweep keeps it alive. It is real data,
-// drawn as picture: nothing here is simulated.
+// A radar sweep crosses the field: dots light up as it approaches, peak as
+// it passes over them, then fade. It is real data, drawn as picture:
+// nothing here is simulated.
 (() => {
   const DATA = "https://raw.githubusercontent.com/mikeumus/common-noise-data/main/";
   const NODES = [
@@ -12,6 +13,7 @@
   ];
   const WINDOW_MS = 6 * 3600 * 1000;   // show the last six hours
   const SPAN = 24;                     // ones-count range mapped to the full height
+  const SWEEP_S = 26;                  // seconds for the sweep to cross the field
   const canvas = document.getElementById("field-canvas");
   const note = document.getElementById("field-note");
   if (!canvas) return;
@@ -21,7 +23,6 @@
 
   // Each lane keeps its own minutes: {t, mean, spread}
   const lanes = NODES.map(() => []);
-  let loaded = false;
 
   const mean = ones => { const v = ones.filter(x => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const spread = ones => { const v = ones.filter(x => typeof x === "number"); if (v.length < 8) return null; const m = mean(v); return Math.sqrt(v.reduce((a, b) => a + (b - m) * (b - m), 0) / v.length); };
@@ -50,10 +51,8 @@
           } catch (e) { /* a partial line is not fatal */ }
         }
         got.sort((a, b) => a.t - b.t);
-        // keep only the window, and only whole minutes
         lanes[li] = got.filter(x => x.t >= from);
       }));
-      loaded = true;
       const total = lanes.reduce((a, l) => a + l.length, 0);
       note.textContent = total
         ? `${total} minutes in the last six hours · each dot is one minute · height is 1-bits per byte (100 = even)`
@@ -67,10 +66,19 @@
   function tint(stray, alpha) {
     const t = Math.min(1, Math.max(0, (stray - 4) / 14));   // 4..18 -> 0..1
     const light = dark.matches;
-    const r = Math.round(29 + t * (light ? 255 : 217) - t * 0);
+    const r = Math.round(29 + t * (light ? 255 : 217));
     const gg = Math.round(11 + t * (light ? 90 : 43));
     const b = Math.round(38 + t * (light ? 71 : 31));
     return `rgba(${r},${gg},${b},${alpha})`;
+  }
+
+  // The radar glow: how lit a dot is by the sweep, given how far the sweep
+  // is from the dot in pixels. Rises over the last ~150px, peaks at the
+  // line, then fades away over ~240px behind it.
+  function glow(dx) {
+    if (dx > 0) return Math.max(0, 1 - dx / 150);        // ahead of the line: rising
+    const d = -dx;
+    return Math.max(0, 1 - d / 240) * 0.9;               // behind the line: fading
   }
 
   function draw(now) {
@@ -93,31 +101,46 @@
     g.beginPath(); g.moveTo(0, yOf(100)); g.lineTo(w, yOf(100)); g.stroke();
     g.setLineDash([]);
 
-    // dots
+    // the sweep position: where the radar line is right now
     const t = now / 1000;
+    const sx = still.matches ? -9999 : w * ((t / SWEEP_S) % 1);
+
+    // dots
     lanes.forEach((lane, li) => {
       const baseY = padT + plotH * (0.2 + 0.3 * li);   // each node gets a band, gently interleaved
       for (const p of lane) {
         const x = xOf(p.t);
-        if (x < -6 || x > w + 6) continue;
+        if (x < -8 || x > w + 8) continue;
         const stray = Math.abs(p.mean - 100);
         // breathing: each dot pulses on its own phase, amplitude tied to straying
         const breathe = still.matches ? 0 : Math.sin(t * 1.4 + p.t / 9000 + li * 2.1) * (0.6 + Math.min(2.2, stray * 0.16));
         const y = baseY + (yOf(p.mean) - baseY) * 0.55 + breathe * 2.2;
         const r = 2.1 + Math.min(3.4, stray * 0.22) + (still.matches ? 0 : Math.sin(t * 1.4 + p.t / 9000 + li * 2.1) * 0.5);
-        g.fillStyle = tint(stray, 0.5 + Math.min(0.45, stray * 0.03));
-        g.beginPath(); g.arc(x, y, Math.max(1.2, r), 0, 7); g.fill();
+        const gl = glow(x - sx);   // how lit this dot is by the sweep
+
+        // halo: a soft glow that swells as the sweep nears and fades behind it
+        if (gl > 0.02) {
+          const halo = g.createRadialGradient(x, y, 0, x, y, r * (2.2 + 3.4 * gl));
+          const hc = dark.matches ? "255,214,140" : "217,43,31";
+          halo.addColorStop(0, `rgba(${hc},${0.34 * gl})`);
+          halo.addColorStop(1, `rgba(${hc},0)`);
+          g.fillStyle = halo;
+          g.beginPath(); g.arc(x, y, r * (2.2 + 3.4 * gl), 0, 7); g.fill();
+        }
+        // the dot itself: brighter and a little larger when lit
+        g.fillStyle = tint(stray, Math.min(1, 0.5 + Math.min(0.45, stray * 0.03) + gl * 0.4));
+        g.beginPath(); g.arc(x, y, Math.max(1.2, r * (1 + gl * 0.35)), 0, 7); g.fill();
       }
     });
 
-    // a slow sweep, like a radar looking back over the field
-    if (!still.matches) {
-      const sx = w * ((t / 26) % 1);
-      const grad = g.createLinearGradient(sx - 60, 0, sx + 60, 0);
-      grad.addColorStop(0, "rgba(0,0,0,0)");
-      grad.addColorStop(0.5, dark.matches ? "rgba(255,238,221,.10)" : "rgba(29,11,38,.08)");
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = grad; g.fillRect(sx - 60, 0, 120, h);
+    // the sweep line itself: a bright edge with a soft trail behind it
+    if (!still.matches && sx > -1000) {
+      const trail = g.createLinearGradient(sx - 90, 0, sx, 0);
+      trail.addColorStop(0, "rgba(0,0,0,0)");
+      trail.addColorStop(1, dark.matches ? "rgba(255,214,140,.10)" : "rgba(217,43,31,.07)");
+      g.fillStyle = trail; g.fillRect(sx - 90, 0, 90, h);
+      g.fillStyle = dark.matches ? "rgba(255,238,221,.55)" : "rgba(29,11,38,.45)";
+      g.fillRect(sx - 0.75, 0, 1.5, h);
     }
 
     // time ticks every hour
