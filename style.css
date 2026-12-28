@@ -35,9 +35,13 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:700;padding:10px 0}de
 .live .card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:16px 0 0;font-size:15.5px}
 .live .card dt{font-weight:700;white-space:nowrap}.live .card dd{margin:0;overflow-wrap:anywhere}
 .live .card code{font-size:13px;color:var(--soft)}
-.node-stack{display:flex;flex-direction:column;gap:22px}
-.stack-label{font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--soft);margin-bottom:-6px}
-#flipper-cards{display:flex;flex-direction:column;gap:22px}
+.flipper-tabs{padding:0;overflow:hidden}
+.flipper-tabs .tabs{display:flex;border-bottom:1px solid var(--line)}
+.flipper-tabs .tabs button{flex:1;padding:13px 10px;font:inherit;font-weight:700;font-size:15.5px;background:none;border:0;color:var(--soft);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.flipper-tabs .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.flipper-tabs .tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.flipper-tabs [role=tabpanel]{padding:22px 24px 24px}
+.flipper-tabs .card dl{margin-top:0}
 .field{position:relative;margin-top:36px;border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
 .field canvas{display:block;width:100%;height:clamp(240px,32vw,360px)}
 .field-note{position:absolute;left:16px;bottom:12px;margin:0;font-size:13.5px;color:var(--soft);background:color-mix(in srgb,var(--panel) 82%,transparent);padding:3px 9px;border-radius:8px;pointer-events:none}
