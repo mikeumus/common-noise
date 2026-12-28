@@ -43,37 +43,3 @@ async function load() {
 }
 load();
 setInterval(load, 300000);
-
-// The same three nodes as a compact strip in the hero: name, latest minute,
-// and a green dot when the node recorded within the last ten minutes.
-const heroEl = document.getElementById("hero-nodes");
-const STALE = 10 * 60 * 1000;
-const mins = ms => {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "now";
-  if (m < 60) return m + "m";
-  const h = Math.floor(m / 60);
-  if (h < 48) return h + "h";
-  return Math.floor(h / 24) + "d";
-};
-
-async function loadHero() {
-  if (!heroEl) return;
-  try {
-    const out = await Promise.all(NODES.map(async n => {
-      const r = await fetch(DATA + "nodes/" + n.id + "/latest.json");
-      if (!r.ok) throw new Error(n.id + ": " + r.status);
-      return [n, await r.json()];
-    }));
-    const now = Date.now();
-    heroEl.innerHTML = out.map(([n, d]) => {
-      const age = now - d.minute * 1000;
-      const cls = age > STALE ? "chip stale" : "chip";
-      return `<span class="${cls}" title="${n.name}: latest minute ${new Date(d.minute * 1000).toUTCString()}"><span class="dot"></span><b>${n.name}</b> ${mins(age)}</span>`;
-    }).join("") + `<a class="hero-live-note" href="#live" style="color:inherit">Live from the network ↓</a>`;
-  } catch (e) {
-    heroEl.innerHTML = `<span class="hero-live-note">Live numbers unavailable just now.</span>`;
-  }
-}
-loadHero();
-setInterval(loadHero, 300000);
