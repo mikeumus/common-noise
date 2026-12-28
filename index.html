@@ -10,6 +10,8 @@
 <div class="btns"><a class="btn" href="#join">Join with your node</a><a class="btn alt" href="#film">Watch the film</a></div></div></header>
 <div class="state"><p><b>Early draft.</b> Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and <a href="https://github.com/mikeumus/common-noise-data">their data is public</a>. The program has had one clean 16-minute run on an ARM Linux computer’s hardware generator, and another on a Flipper Zero. It hasn’t been tried on a Raspberry Pi, or with a Meshtastic or MeshCore radio. The first people to run it will be testing it, and <a href="https://github.com/mikeumus/common-noise/issues/new/choose">hearing what happened</a> is a real help.</p></div>
 
+<section class="band live" id="live"><div class="in"><h2>Live from the network</h2><p>Three nodes, recording now. These numbers come straight from the public data repository and refresh every five minutes.</p><div class="two" id="nodes"></div></div></section>
+
 <section class="band film" id="film"><div class="in"><video id="vid" controls playsinline preload="metadata" poster="media/poster.jpg"><source src="media/common-noise.mp4" type="video/mp4"><track kind="captions" label="English" srclang="en" src="media/common-noise.vtt" default></video>
 <p>88 seconds, with captions. The voice is computer-made. The coins, noise map and city are simulated. The bar chart shows <a href="evidence/">real results</a>.</p></div></section>
 
@@ -57,7 +59,7 @@ python3 common_noise.py health</pre><button>Copy</button></div></li></ol>
 <li class="todo"><b>Next</b>Two or three real nodes, side by side, to find what breaks</li>
 <li class="todo"><b>After that</b>A way to contribute your data, if you want to</li></ul></div></section>
 <footer><p>Not quite what you’re after? See <a href="https://github.com/mikeumus/common-noise/blob/main/SIMILAR-PROJECTS.md">similar projects</a>.</p><p>Started by <a href="https://github.com/mikeumus">@mikeumus</a>. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome <a href="https://github.com/mikeumus/common-noise/issues">on GitHub</a>. Code, text and film are <a href="https://github.com/mikeumus/common-noise/blob/main/LICENSE">MIT</a>. Data contributed to the network will be <a href="https://github.com/mikeumus/common-noise/blob/main/DATA-LICENSE.md">CC0</a>.</p><p>Not affiliated with or endorsed by Meshtastic, MeshCore or the Global Consciousness Project. Meshtastic® is a registered trademark of Meshtastic LLC.</p><p>The random counts come from the computer’s own generator, never from radio noise. Neighbouring radios hear the same storms and machines, so their noise moves together for ordinary reasons.</p></footer>
-<script src="dots.js"></script><script src="chart.js"></script><script src="hero.js"></script><script src="die.js"></script><script>
+<script src="dots.js"></script><script src="chart.js"></script><script src="hero.js"></script><script src="die.js"></script><script src="live.js"></script><script>
 for (const b of document.querySelectorAll('.cmd button')) b.onclick = async () => {
   const was = b.textContent;
   try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Couldn’t copy. Select the text instead' }
