@@ -180,9 +180,101 @@ class T(unittest.TestCase):
 
     def test_radio_only_needs_a_radio_and_refuses_a_mix(self):
         self.cli("init")
-        for bad in (["--radio-only"], ["--radio-only", "--radio", "usb", "--practice"], ["--radio-only", "--radio", "usb", "--raw"], ["--practice", "--radio", "tcp:"], ["--practice", "--radio", "meshcore"], ["--practice", "--radio", "wifi:x"]):
+        for bad in (["--radio-only"], ["--radio-only", "--radio", "usb", "--practice"], ["--radio-only", "--radio", "usb", "--raw"], ["--practice", "--radio", "tcp:"], ["--practice", "--radio", "meshcore"], ["--practice", "--radio", "bluetooth:x"]):
             with self.assertRaises(SystemExit) as e: self.cli("run", "--minutes", "1", *bad)
             self.assertIn("--radio", str(e.exception))
+        with self.assertRaises(SystemExit) as e: self.cli("run", "--minutes", "1", "--practice", "--radio", "bluetooth:x")
+        self.assertIn("noise floor", str(e.exception))
+
+    def test_iw_survey_reads_the_in_use_entry_and_ignores_placeholders(self):
+        iw = """Survey data from wlan0
+        frequency:              2412 MHz
+        noise:                 -101 dBm
+Survey data from wlan0
+        frequency:              5180 MHz [in use]
+        noise:                 -94 dBm
+        channel active time:  12345 ms
+"""
+        self.assertEqual(self.c.parse_iw_survey(iw), (-94, 5180))
+        self.assertIsNone(self.c.parse_iw_survey("""Survey data from wlan0
+        frequency:              5180 MHz [in use]
+        noise:                   0 dBm
+Survey data from wlan0
+        frequency:              2412 MHz
+        noise:                 -101 dBm
+"""))
+        self.assertIsNone(self.c.parse_iw_survey("Survey data from wlan0\n        frequency: 5180 MHz [in use]\n"))
+        self.assertEqual(self.c.parse_proc_wireless("""Inter-| sta-|   Quality        |   Discarded packets
+ face | tus | link level noise |  nwid crypt frag retry misc
+ wlan0: 0000   70.  -30.  -256        0      0      0      0    0
+eth0: 0000   70.  -30.  -88        0      0      0      0    0
+""", "wlan0"), None)
+        self.assertEqual(self.c.parse_proc_wireless("""Inter-| sta-|   Quality        |   Discarded packets
+ face | tus | link level noise |  nwid crypt frag retry misc
+ wlan0: 0000   70.  -30.  -96        0      0      0      0    0
+"""), -96)
+
+    def test_wifi_reading_uses_survey_only_and_records_channel(self):
+        self.c.WIFI_SYSTEM = "linux"
+        calls, survey = [], """Survey data from wlan0
+        frequency:              5180 MHz [in use]
+        noise:                 -93 dBm
+"""
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            text = survey if cmd[-2:] == ["survey", "dump"] else "    channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz\n"
+            return types.SimpleNamespace(returncode=0, stdout=text, stderr="")
+        with mock.patch.object(self.c.subprocess, "run", fake_run):
+            self.assertEqual(self.c.wifi_reading("wlan0"), {"noise_dbm": -93, "setup": "5180/80"})
+        self.assertEqual(calls, [["iw", "dev", "wlan0", "survey", "dump"], ["iw", "dev", "wlan0", "info"]])
+
+    def test_macos_wifi_reading_uses_corewlan_without_a_scan(self):
+        self.c.WIFI_SYSTEM = "macos"
+        calls = []
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return types.SimpleNamespace(returncode=0, stdout='{"noise_dbm":-93,"channel":149,"band":2,"width":3}\n', stderr="")
+        with mock.patch.object(self.c.subprocess, "run", fake_run):
+            self.assertEqual(self.c.wifi_reading("en0"), {"noise_dbm": -93, "setup": "5745/80"})
+        self.assertEqual(calls[0][:3], ["osascript", "-l", "JavaScript"])
+        self.assertIn('interfaceWithName("en0")', calls[0][4])
+        self.assertIn("noiseMeasurement", calls[0][4])
+        self.assertNotIn("scan", calls[0][4].lower())
+        self.assertEqual(self.c.wifi_frequency(149, 2), 5745)
+        self.assertEqual(self.c.wifi_frequency(6, 1), 2437)
+        self.assertEqual(self.c.wifi_frequency(37, 3), 6135)
+
+    def test_macos_wifi_interface_list_comes_from_corewlan(self):
+        self.c.WIFI_SYSTEM = "macos"
+        seen = []
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            return types.SimpleNamespace(returncode=0, stdout='["en0"]\n', stderr="")
+        with mock.patch.object(self.c.subprocess, "run", fake_run):
+            self.assertEqual(self.c.wifi_interfaces(), ["en0"])
+        self.assertEqual(seen[0][:3], ["osascript", "-l", "JavaScript"])
+
+    def test_wifi_macos_placeholders_are_not_readings(self):
+        self.c.WIFI_SYSTEM = "macos"
+        for payload in ('null', '{"noise_dbm":0,"channel":149,"band":2,"width":3}', '{"noise_dbm":-256,"channel":149,"band":2,"width":3}'):
+            with mock.patch.object(self.c.subprocess, "run", lambda *a, _p=payload, **k: types.SimpleNamespace(returncode=0, stdout=_p+"\n", stderr="")):
+                self.assertIsNone(self.c.wifi_reading("en0"))
+
+    def test_wifi_radio_starts_on_the_first_card_and_publishes_a_reading(self):
+        got = {"noise_dbm": -92, "setup": "2412/20"}
+        with mock.patch.object(self.c, "wifi_interfaces", lambda: ["wlan0"]), \
+             mock.patch.object(self.c, "wifi_reading", lambda iface: got), \
+             mock.patch.object(self.c.WifiRadio, "EVERY", .05), contextlib.redirect_stdout(io.StringIO()):
+            r = self.c.open_radio("wifi")
+            self.assertIsInstance(r, self.c.WifiRadio)
+            v = {}
+            for _ in range(100):
+                v = r.take()
+                if v: break
+                time.sleep(.01)
+            r.close()
+        self.assertEqual(r.thread.is_alive(), False)
+        self.assertEqual({k: v[k] for k in ("noise_dbm", "via", "setup")}, {"noise_dbm": -92, "via": "wifi", "setup": "2412/20"})
 
     @unittest.skipUnless(importlib.util.find_spec("meshcore"), "needs the meshcore package")
     def test_meshcore_library_against_a_simulated_radio(self):

@@ -14,7 +14,7 @@ body:
     attributes: {label: "`hwrng_driver` from `check`", placeholder: "iproc-rng200"}
   - type: input
     id: radio
-    attributes: {label: Radio and firmware, placeholder: "Heltec V3, Meshtastic 2.7.26, on USB. Or: none"}
+    attributes: {label: Radio and firmware, placeholder: "Heltec V3, Meshtastic 2.7.26, on USB. Or Wi-Fi: macOS en0 / Linux wlan0. Or: none"}
   - type: textarea
     id: health
     attributes: {label: "`verdict`, `faults` and `radio` from `health`, and how long it ran"}

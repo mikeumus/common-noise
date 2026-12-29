@@ -4,13 +4,13 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
-> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, or with a real Meshtastic or MeshCore radio. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, with a real Meshtastic or MeshCore radio, or on a real Linux Wi-Fi card. Wi-Fi on one MacBook has been read. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 
-You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio (firmware 2.7.25 or newer) or a MeshCore companion radio (1.11 or newer) on USB or on your network adds noise readings. It keeps its normal firmware.
+You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`. A Meshtastic radio (firmware 2.7.25 or newer) or a MeshCore companion radio (1.11 or newer) on USB or on your network adds noise readings. On Linux or macOS, a Wi-Fi card that reports its noise floor in dBm can add them too. Radios keep their normal firmware.
 
-**Have a radio but no Pi?** Any Mac or Linux computer can log its noise. See [Radio only](#radio-only).
+**Have a radio or Wi-Fi card but no Pi?** Any Mac or Linux computer can log a radio's noise. A Linux or macOS computer with a reporting Wi-Fi card can log Wi-Fi noise. See [Radio only](#radio-only).
 
 **Have a Flipper Zero?** It can supply the random counts and the noise by itself. See [the Flipper guide](flipper/README.md).
 
@@ -55,10 +55,13 @@ A radio by itself can add to the noise map, but not to the random counts. Those 
 ~/cn/bin/python common_noise.py init
 ~/cn/bin/python common_noise.py run --radio usb --radio-only             # Meshtastic
 ~/cn/bin/python common_noise.py run --radio meshcore:usb --radio-only    # MeshCore
+~/cn/bin/python common_noise.py run --radio wifi --radio-only            # Linux Wi-Fi card
 ~/cn/bin/python common_noise.py noise                                    # in a second terminal: what it has heard
 ```
 
-Software-defined radios, LoRaWAN gateways, ham radios, Wi-Fi cards and Bluetooth connections aren't supported yet. If yours reports its noise floor in dBm, [tell us](https://github.com/mikeumus/common-noise/issues/new/choose).
+Wi-Fi needs no Python package. On Linux it uses the `iw` command; on macOS it uses CoreWLAN through the built-in `osascript`. Name one card with `--radio wifi:IFACE`, such as `wifi:wlan0` or `wifi:en0`. It reads the current channel with `iw dev IFACE survey dump` on Linux, or CoreWLAN's `noiseMeasurement()` on macOS; it does not scan or transmit. Not every Wi-Fi driver fills in a noise value. The macOS reader was verified on one MacBook Pro (Apple M4 Pro, BCM4388) at −93 dBm; the Linux reader has been tested with simulated output, not yet on a real Linux card. Bluetooth adapters do not expose a noise floor in dBm through their standard interface, only the signal strength of a connection or scan, so they cannot add to the noise map. Wi-Fi on Windows is not read yet, and a Bluetooth or Wi-Fi device still cannot supply the random counts.
+
+Software-defined radios, LoRaWAN gateways, ham radios and Bluetooth connections aren't supported yet. If yours reports its noise floor in dBm, [tell us](https://github.com/mikeumus/common-noise/issues/new/choose).
 
 ## What it does with your data
 
@@ -109,7 +112,7 @@ One line of JSON a minute, in a file per UTC day:
 | `clock` | `synced` if systemd reported a network-set clock at the start and end of the minute, otherwise `unknown` |
 | `ones` | 60 counts of ones in 200 bits; `null` marks a missed second. All `null` in a `radio-only` line |
 | `control` | 60 counts from a public formula that anyone can recompute |
-| `radio` | The latest reading, if a new one arrived: `noise_dbm`, and `channel_pct` and `uptime_s` from Meshtastic. `via` is the radio system and `setup` is its region and preset, or MHz/kHz/spreading factor |
+| `radio` | The latest reading, if a new one arrived: `noise_dbm`, and `channel_pct` and `uptime_s` from Meshtastic. `via` is the radio system (`meshtastic`, `meshcore`, `flipper` or `wifi`) and `setup` is its region and preset, MHz/kHz/spreading factor, or Wi-Fi MHz/width |
 
 - **Fresh bits:** the program throws away up to 2 KB before each count, because the chip and the kernel both keep a queue of older bits.
 - **The chain has a limit.** It shows damage and careless edits. It can't stop an owner rewriting the whole file, unless a copy or a timestamp exists somewhere else.

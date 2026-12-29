@@ -2,8 +2,8 @@
 
 > An open network of hardware random-number generators beside mesh radios. Early draft: two nodes are running and their data is public, there is nowhere for others to upload yet, and the network has no results.
 
-- [Instructions for AI agents](https://mikeumus.github.io/common-noise/AGENTS.md): how to help a person join, with a computer that has a hardware generator or with only a mesh radio, and what to ask them first
-- [Radio-only guide](https://mikeumus.github.io/common-noise/radio/): log radio noise with a Meshtastic or MeshCore radio and no Raspberry Pi
+- [Instructions for AI agents](https://mikeumus.github.io/common-noise/AGENTS.md): how to help a person join, with a computer that has a hardware generator or with only a mesh radio or Linux or macOS Wi-Fi card, and what to ask them first
+- [Radio-only guide](https://mikeumus.github.io/common-noise/radio/): log radio noise with a Meshtastic or MeshCore radio or a Linux or macOS Wi-Fi card and no Raspberry Pi
 - [Flipper Zero guide](https://github.com/mikeumus/common-noise/blob/main/flipper/README.md): use a Flipper Zero as the random generator and the radio, for people and agents
 - [Device guide](https://github.com/mikeumus/common-noise/blob/main/devices/README.md): which phones, computers, boards, generators and radios can join, with sources
 - [Public feed](https://github.com/mikeumus/common-noise/blob/main/feed/README.md): the server code and its API; not open yet

@@ -14,16 +14,18 @@ Each second: read 25 fresh bytes (200 bits) from /dev/hwrng and count the ones. 
 formula, so anyone can recompute it: if an analysis finds an "effect" in the control, the analysis is wrong. One line is written a
 minute, and each line holds the sha256 of the line before it, so later edits show.
 
-RADIO is usb, usb:PORT or tcp:HOST for Meshtastic, and meshcore:usb, meshcore:PORT or meshcore-tcp:HOST for MeshCore.
+RADIO is usb, usb:PORT or tcp:HOST for Meshtastic, meshcore:usb, meshcore:PORT or meshcore-tcp:HOST for MeshCore, and wifi or wifi:IFACE for a Wi-Fi card.
 --flipper uses a Flipper Zero running the Common Noise app as the generator, and its own radio for noise unless --radio is given.
 --radio-only needs no generator: it logs the radio's noise reading for the map and leaves the random counts empty.
 
 It never uploads and never transmits by radio. From your own radio it keeps the noise floor, channel use, uptime and channel settings
 (region or frequency, and bandwidth, without which noise readings can't be compared). Messages, positions, names and other people's
 nodes are ignored.
-Python 3.9+ on Linux or macOS, standard library only. --radio also needs the `meshtastic` or `meshcore` package. Data folder: $COMMON_NOISE_DIR or ~/.common-noise
+Python 3.9+ on Linux or macOS, standard library only. --radio needs the `meshtastic` or `meshcore` package for those radios.
+Wi-Fi noise uses the `iw` command (or /proc/net/wireless) on Linux, or CoreWLAN through `osascript` on macOS.
+Data folder: $COMMON_NOISE_DIR or ~/.common-noise
 """
-import argparse, asyncio, base64, glob, hashlib, json, os, re, secrets, select, shutil, signal, sys, threading, time
+import argparse, asyncio, base64, glob, hashlib, json, os, re, secrets, select, shutil, signal, subprocess, sys, threading, time
 
 VERSION = 1
 BYTES = 25                                    # 200 bits a second
@@ -223,13 +225,211 @@ class MeshCoreRadio(Link):
         self.thread.join(3)
 
 
+def parse_iw_survey(text):
+    """The in-use noise floor (dBm) and frequency (MHz) from `iw dev IFACE survey dump`, or None.
+    Drivers that leave the noise out, or report 0 or -256 as a placeholder, give None."""
+    entries, cur = [], None
+    for line in text.splitlines():
+        if line.startswith("Survey data from"):
+            if cur is not None:
+                entries.append(cur)
+            cur = {"frequency": None, "noise": None, "in_use": False}
+        elif cur is not None and ":" in line:
+            key, _, value = line.partition(":")
+            key = key.strip()
+            if key == "frequency":
+                m = re.search(r"\d+", value)
+                if m:
+                    cur["frequency"] = int(m.group(0))
+                cur["in_use"] = "[in use]" in value
+            elif key == "noise":
+                m = re.search(r"-?\d+", value)
+                if m:
+                    cur["noise"] = int(m.group(0))
+    if cur is not None:
+        entries.append(cur)
+    active = [e for e in entries if e["in_use"]]
+    for e in active or entries:
+        if e["frequency"] and e["noise"] is not None and -200 <= e["noise"] < 0:
+            return e["noise"], e["frequency"]
+    return None
+
+
+def parse_proc_wireless(text, iface=None):
+    """The noise column (dBm) from /proc/net/wireless, if the driver fills it in. Older kernels only."""
+    for line in text.splitlines()[2:]:
+        name, sep, rest = line.partition(":")
+        name = name.strip()
+        if not sep or (iface and name != iface):
+            continue
+        cols = rest.split()
+        if len(cols) < 4:
+            continue
+        try:
+            noise = int(float(cols[3]))
+        except ValueError:
+            continue
+        if -200 <= noise < 0:
+            return noise
+    return None
+
+
+WIFI_SYSTEM = "macos" if sys.platform == "darwin" else "linux" if sys.platform.startswith("linux") else ""
+WIFI_WIDTHS = {1: 20, 2: 40, 3: 80, 4: 160, 5: 320}      # CoreWLAN CWChannelWidth
+
+
+def wifi_frequency(channel, band):
+    """Centre frequency in MHz from a CoreWLAN channel number and band (1=2.4 GHz, 2=5 GHz, 3=6 GHz)."""
+    if not channel:
+        return None
+    if band == 1 or (band not in (2, 3) and channel <= 14):
+        return 2407 + 5 * channel
+    if band == 2:
+        return 5000 + 5 * channel
+    if band == 3:
+        return 5950 + 5 * channel
+    return None
+
+
+def wifi_macos_script(iface):
+    """The small CoreWLAN query run by osascript. It asks only for the current interface, never scans."""
+    which = "c.interfaceWithName(%s)" % json.dumps(iface) if iface else "c.interface()"
+    return ('ObjC.import("CoreWLAN");'
+            'const c=$.CWWiFiClient.sharedWiFiClient;const i=%s;'
+            'if(!i||!i.powerOn){JSON.stringify(null)}else{'
+            'const ch=i.wlanChannel;'
+            'JSON.stringify({noise_dbm:parseInt(i.noiseMeasurement,10),'
+            'channel:ch?parseInt(ch.channelNumber,10):null,'
+            'band:ch?parseInt(ch.channelBand,10):null,'
+            'width:ch?parseInt(ch.channelWidth,10):null})}' % which)
+
+
+def wifi_interfaces():
+    """Wireless network interfaces the system knows about."""
+    if WIFI_SYSTEM == "macos":
+        js = 'ObjC.import("CoreWLAN");const a=$.CWWiFiClient.sharedWiFiClient.interfaces;JSON.stringify(a.js?Array.from(a.js,i=>i.interfaceName.js).filter(Boolean):[]);'
+        try:
+            out = subprocess.run(["osascript", "-l", "JavaScript", "-e", js], capture_output=True, text=True, timeout=5)
+            if out.returncode == 0:
+                return sorted(json.loads(out.stdout.strip() or "[]"))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+        return []
+    return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/wireless"))
+
+
+def wifi_macos_reading(iface):
+    """One read-only CoreWLAN reading from a macOS Wi-Fi interface, through osascript. Returns a dict or None."""
+    script = wifi_macos_script(iface)
+    try:
+        out = subprocess.run(["osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise OSError("could not run osascript: %s" % e)
+    if out.returncode != 0:
+        why = (out.stderr or out.stdout).strip().splitlines()
+        raise OSError(why[0] if why else "CoreWLAN query failed")
+    text = out.stdout.strip().splitlines()
+    data = json.loads(text[-1]) if text else None
+    if not isinstance(data, dict):
+        return None
+    noise = data.get("noise_dbm")
+    if not isinstance(noise, int) or not -200 <= noise < 0:
+        return None
+    freq = wifi_frequency(data.get("channel"), data.get("band"))
+    width = WIFI_WIDTHS.get(data.get("width"))
+    setup = "%d/%d" % (freq, width) if freq and width else "%d" % freq if freq else None
+    out = {"noise_dbm": noise}
+    if setup:
+        out["setup"] = setup
+    return out
+
+
+def wifi_reading(iface):
+    """One read-only reading of a Wi-Fi interface. Returns {'noise_dbm': ..., 'setup': ...} or None.
+    It never runs a scan, so it does not send probes or change the channel."""
+    if WIFI_SYSTEM == "macos":
+        return wifi_macos_reading(iface)
+
+    def proc_reading():
+        try:
+            with open("/proc/net/wireless") as f:
+                proc = f.read()
+        except OSError:
+            return None
+        n = parse_proc_wireless(proc, iface)
+        return {"noise_dbm": n} if n is not None else None
+    try:
+        out = subprocess.run(["iw", "dev", iface, "survey", "dump"], capture_output=True, text=True, timeout=5)
+    except FileNotFoundError:
+        return proc_reading()
+    except (OSError, subprocess.SubprocessError) as e:
+        raise OSError("could not run iw: %s" % e)
+    if out.returncode != 0:
+        got = proc_reading()
+        if got:
+            return got
+        why = (out.stderr or out.stdout).strip().splitlines()
+        raise OSError(why[0] if why else "iw survey dump failed")
+    got = parse_iw_survey(out.stdout)
+    if not got:
+        return None
+    noise, freq = got
+    setup = "%d" % freq
+    try:
+        info = subprocess.run(["iw", "dev", iface, "info"], capture_output=True, text=True, timeout=5)
+        m = re.search(r"width:\s*(\d+)\s*MHz", info.stdout) if info.returncode == 0 else None
+        if m:
+            setup = "%d/%s" % (freq, m.group(1))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {"noise_dbm": noise, "setup": setup}
+
+
+class WifiRadio(Link):
+    """Wi-Fi card. It asks the driver for its current noise floor once a minute, with no scan and no transmission."""
+    via, EVERY, RETRY = "wifi", 60, 60
+
+    def __init__(self, spec):
+        self.kind, _, self.where = spec.partition(":")
+        self.begin()
+
+    def session(self):
+        iface = self.where or next(iter(wifi_interfaces()), None)
+        if not iface:
+            raise OSError("no Wi-Fi interface found (Wi-Fi noise reading needs Linux or macOS)")
+        self.iface = iface
+        print("Wi-Fi connected on %s; it is asked for a noise reading once a minute" % iface, flush=True)
+        while not self.closing:
+            try:
+                got = wifi_reading(iface)
+            except OSError as e:
+                return str(e)
+            if not got:
+                return "no noise reading from %s; this Wi-Fi driver may not measure it" % iface
+            if got.get("setup"):
+                self.setup = got["setup"]
+            self.put({"noise_dbm": got["noise_dbm"]})
+            end = time.monotonic() + self.EVERY
+            while time.monotonic() < end and not self.closing:
+                time.sleep(min(.25, self.EVERY))
+        return "closed"
+
+    def close(self):
+        self.closing = True
+        self.thread.join(3)
+
+
 def open_radio(spec):
     kind, _, where = spec.partition(":")
     if kind == "usb" or (kind == "tcp" and where):
         return Radio(spec)
     if kind in ("meshcore", "meshcore-tcp") and where:
         return MeshCoreRadio(spec)
-    sys.exit("--radio takes usb, usb:PORT, tcp:HOST, meshcore:usb, meshcore:PORT or meshcore-tcp:HOST")
+    if kind == "wifi":
+        return WifiRadio(spec)
+    if kind in ("bluetooth", "bt", "ble"):
+        sys.exit("--radio bluetooth is not supported: standard Bluetooth gives signal strength (RSSI), not a noise floor in dBm. Use --radio wifi or a Meshtastic or MeshCore radio")
+    sys.exit("--radio takes usb, usb:PORT, tcp:HOST, meshcore:usb, meshcore:PORT, meshcore-tcp:HOST, wifi or wifi:IFACE")
 
 
 # ---------------------------------------------------------------- Flipper Zero (optional)
@@ -488,7 +688,7 @@ def health():
             seen, quiet = rec["minute"], 0
         else:
             quiet += 1
-        radio = "off" if r is None else "no reading yet (Meshtastic sends one every 15 minutes, MeshCore one a minute)" if seen is None else "last reading %d minutes before the last record" % ((rec["minute"] - seen) // 60)
+        radio = "off" if r is None else "no reading yet (Meshtastic sends one every 15 minutes, MeshCore and Wi-Fi one a minute)" if seen is None else "last reading %d minutes before the last record" % ((rec["minute"] - seen) // 60)
         for x in vals:
             stuck = stuck + 1 if x == last else 1
             last = x
@@ -538,8 +738,10 @@ def check():
     from importlib.util import find_spec
     for m in ("meshtastic", "meshcore"):
         out[m + "_package"] = find_spec(m) is not None
+    out["wifi_interfaces"] = wifi_interfaces()
+    out["wifi_reader"] = "CoreWLAN" if WIFI_SYSTEM == "macos" else "iw" if shutil.which("iw") else "proc" if WIFI_SYSTEM == "linux" else None
     borrowed = (out["hwrng_driver"] or "").startswith(NOT_DIRECT)
-    out["next"] = (NOT_OURS % out["hwrng_driver"] if borrowed else "no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. With a Meshtastic or MeshCore radio you can still log noise: `init`, then `run --radio usb --radio-only`. `run --practice` lets you try the program" if not out["hwrng"]
+    out["next"] = (NOT_OURS % out["hwrng_driver"] if borrowed else "no hardware generator here: use a Raspberry Pi 4 or 5, or another machine that has /dev/hwrng. With a Meshtastic or MeshCore radio, or a Wi-Fi card on Linux or macOS, you can still log noise: `init`, then `run --radio usb --radio-only` or `run --radio wifi --radio-only`. `run --practice` lets you try the program" if not out["hwrng"]
                    else "give your user read access until the next reboot:  sudo chgrp \"$(id -gn)\" /dev/hwrng && sudo chmod g+r /dev/hwrng" if denied
                    else "the generator is there but gives no data; its driver may not be working on this computer" if not out["hwrng_readable"]
                    else "init" if not out["node"] else "run")

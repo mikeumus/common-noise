@@ -4,7 +4,7 @@ This page covers the computers, phones and gadgets people already own. The label
 
 Many chips mix or "condition" their noise before a program can see it. The third column says **raw**, **mixed**, or **Not confirmed** for each one. By our rule, a mixed stream doesn't qualify, even when the noise underneath is real.
 
-"Plug-in radio" means a Meshtastic or MeshCore radio. The program supports both, but has not run with a real one yet. It doesn't read a computer's own Wi-Fi noise.
+"Plug-in radio" means a Meshtastic or MeshCore radio. The program supports both, but has not run with a real one yet. On Linux and macOS, a Wi-Fi card that reports its noise floor in dBm can also log noise with `--radio wifi`; see [Radios](radios.md). The macOS reader has run on one MacBook; the Linux reader has only been tested with simulated output.
 
 | Device | Label | Random counts | Radio noise | What it needs |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Many chips mix or "condition" their noise before a program can see it. The third
 | **Linux PC, AMD Ryzen or EPYC** | Could work | **Raw noise exists**, in a register called `TRNG_RAW` [15][16]. Linux reads a different, mixed register [17] | Plug-in radio, with `--radio-only` | A small kernel driver, and a fix for uneven bits |
 | **PC with a TPM (Linux)** | Noise only | Mixed, by the TPM design [18]. It can still appear as `/dev/hwrng` [19], but the program refuses it | Plug-in radio, with `--radio-only` | Nothing more for noise. For counts, a [separate generator](generators.md) |
 | **Windows PC** | No | Windows' own generator is a software mixer [20]. The TPM is mixed too | Wi-Fi gives signal strength, not noise [21] | The program needs a Windows version, then a radio or [separate generator](generators.md) |
-| **Mac** | Noise only | Mixed. The Secure Enclave's noise is processed before use [22], then mixed again by macOS [23] | Plug-in radio, with `--radio-only`. macOS can also report Wi-Fi noise in dBm [24] | Nothing new for a radio. Code for Wi-Fi noise |
+| **Mac** | Noise only | Mixed. The Secure Enclave's noise is processed before use [22], then mixed again by macOS [23] | Plug-in radio with `--radio-only`, or Wi-Fi via `--radio wifi` using CoreWLAN `noiseMeasurement()` in dBm [24] | Wi-Fi on and connected, or a plugin radio. A [separate generator](generators.md) for counts. macOS Wi-Fi verified on one MacBook |
 | **Router with OpenWrt, MediaTek MT7622** | Should work | `/dev/hwrng`, driver `mtk_rng` [25][26]. Raw or mixed: Not confirmed. The newer MT7986 has one too, but it is off unless the board's settings turn it on | Many Wi-Fi chips report noise in dBm [27][28]. Not read yet | Room for Python 3, and a test |
 | **Other home routers** | No | Depends on the chip. We found none listed for the common MT7621. Others: Not confirmed | Same as above, on OpenWrt | Run `check` on OpenWrt. If it finds a generator, tell us |
 | **NAS box** | Noise only | Follows its chip: see the Intel and AMD rows. What each maker's system allows: Not confirmed | Plug-in radio, if the system allows it | Python and USB access |
