@@ -4,7 +4,7 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://commonnoise.org/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://commonnoise.org/evidence/)**
 
-> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). A [pooled dataset](https://huggingface.co/datasets/common-noise/common-noise) puts it beside quantum and beacon numbers, space weather and news counts, updated weekly. The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, with a real Meshtastic or MeshCore radio, or on a real Linux Wi-Fi card. Wi-Fi on one MacBook has been read. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data), also through a [read-only API](https://api.commonnoise.org). A [pooled dataset](https://huggingface.co/datasets/common-noise/common-noise) puts it beside quantum and beacon numbers, space weather and news counts, updated weekly. The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, with a real Meshtastic or MeshCore radio, or on a real Linux Wi-Fi card. Wi-Fi on one MacBook has been read. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 
@@ -120,7 +120,7 @@ One line of JSON a minute, in a file per UTC day:
 
 ## Who runs this
 
-[@mikeumus](https://github.com/mikeumus) started Common Noise in December 2026. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome as [issues](https://github.com/mikeumus/common-noise/issues).
+[@mikeumus](https://github.com/mikeumus) started Common Noise in December 2026. An AI agent, Claude, wrote most of the code, analysis and film under their direction. Corrections are welcome as [issues](https://github.com/mikeumus/common-noise/issues) or at hello@commonnoise.org.
 
 Code, text and film: [MIT](LICENSE). Data contributed to the network: [CC0](DATA-LICENSE.md). Run the tests with `python3 -m unittest test_common_noise test_feed test_card`. The film's source is in [`film/`](film).
 
