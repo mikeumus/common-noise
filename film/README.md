@@ -11,6 +11,6 @@ python3 thumb.py      # the still picture used for sharing
 
 Scene lengths follow the voice files. After changing the voice, delete `build/frames` and render again.
 
-The bar chart shows the numbers on the [evidence page](https://mikeumus.github.io/common-noise/evidence/). Everything else in the film is illustration.
+The bar chart shows the numbers on the [evidence page](https://commonnoise.org/evidence/). Everything else in the film is illustration.
 
 **Credits.** Voice: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), voice `af_heart`. Typeface: [Inter](https://rsms.me/inter/) (SIL Open Font License), from Blender. Music and effects are synthesised in `mix.py`.

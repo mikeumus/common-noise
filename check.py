@@ -18,8 +18,8 @@ need('<code id="sha">%s<' % sums["common_noise.py"] in read("index.html"), "the 
 for p in ("index.html", "evidence/index.html", "radio/index.html"):
     for u in re.findall(r'(?:href|src|poster)="([^"]+)"', read(p)):
         u = html.unescape(u)
-        if u.startswith(("https://mikeumus.github.io/common-noise/", "https://github.com/mikeumus/common-noise/blob/main/")):
-            t = re.sub(r"^https://(mikeumus\.github\.io/common-noise|github\.com/mikeumus/common-noise/blob/main)/", "", u)
+        if u.startswith(("https://commonnoise.org/", "https://github.com/mikeumus/common-noise/blob/main/")):
+            t = re.sub(r"^https://(commonnoise\.org|github\.com/mikeumus/common-noise/blob/main)/", "", u)
         elif re.match(r"[a-z]+:|#", u):
             continue
         else:

@@ -2,7 +2,7 @@
 
 Common Noise is an open network of hardware random-number generators sitting beside mesh radios such as Meshtastic and MeshCore nodes. Each node counts random bits once a second, on the same clock, and keeps a record in which later changes show. With a radio attached, the same record also logs how noisy the airwaves are.
 
-**[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
+**[See the page and the film](https://commonnoise.org/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://commonnoise.org/evidence/)**
 
 > **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). A [pooled dataset](https://huggingface.co/datasets/common-noise/common-noise) puts it beside quantum and beacon numbers, space weather and news counts, updated weekly. The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, with a real Meshtastic or MeshCore radio, or on a real Linux Wi-Fi card. Wi-Fi on one MacBook has been read. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
@@ -18,7 +18,7 @@ You need a Raspberry Pi 4 or 5, or another Linux computer that has `/dev/hwrng`.
 
 ```sh
 mkdir -p ~/common-noise && cd ~/common-noise
-curl -fLO https://mikeumus.github.io/common-noise/common_noise.py
+curl -fLO https://commonnoise.org/common_noise.py
 
 python3 common_noise.py check    # what can this computer do? changes nothing
 python3 common_noise.py init     # makes a random node id
@@ -49,7 +49,7 @@ For MeshCore, install `meshcore` (Python 3.10 or newer) and use `--radio meshcor
 
 ## Radio only
 
-A radio by itself can add to the noise map, but not to the random counts. Those need a hardware generator in the computer. [The radio guide](https://mikeumus.github.io/common-noise/radio/) covers setup, supported radios and common problems.
+A radio by itself can add to the noise map, but not to the random counts. Those need a hardware generator in the computer. [The radio guide](https://commonnoise.org/radio/) covers setup, supported radios and common problems.
 
 ```sh
 ~/cn/bin/python common_noise.py init
@@ -91,7 +91,7 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise
 
 From 1998 the Global Consciousness Project ran random generators around the world and reported that they shift during big shared events. We re-analysed its public data. In the time windows that project chose, the shift is there. In six other sets of windows, chosen by other rules, it isn't.
 
-We don't know why. [The evidence page](https://mikeumus.github.io/common-noise/evidence/) has the method, every number and the limits. New data, with the rules fixed before anyone looks, is how to find out. "Nothing there" would be a real answer. **Joining says nothing about what you believe.**
+We don't know why. [The evidence page](https://commonnoise.org/evidence/) has the method, every number and the limits. New data, with the rules fixed before anyone looks, is how to find out. "Nothing there" would be a real answer. **Joining says nothing about what you believe.**
 
 Others have asked it too. [Similar projects](SIMILAR-PROJECTS.md) lists them, and one may suit you better.
 

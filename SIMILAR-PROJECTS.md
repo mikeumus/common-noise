@@ -13,7 +13,7 @@ Common Noise isn't the first of its kind, and one of these may suit you better. 
 
 ## Checking the evidence
 
-- [gcp-rng-audit](https://github.com/GautamSharda/gcp-rng-audit) re-examines the original project's raw data with open code. It reports no effect at New Year or in later earthquakes, and bias in some devices. [Our own look](https://mikeumus.github.io/common-noise/evidence/) used different measures. We haven't checked theirs.
+- [gcp-rng-audit](https://github.com/GautamSharda/gcp-rng-audit) re-examines the original project's raw data with open code. It reports no effect at New Year or in later earthquakes, and bias in some devices. [Our own look](https://commonnoise.org/evidence/) used different measures. We haven't checked theirs.
 
 ## Listening to radio
 

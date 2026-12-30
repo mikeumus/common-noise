@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Common Noise: give your mesh node a second job</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="An open network of hardware random-number generators beside mesh radios. Join with a Raspberry Pi, or hand the instructions to your AI agent. Early draft.">
-<link rel="canonical" href="https://mikeumus.github.io/common-noise/"><meta property="og:type" content="website"><meta property="og:url" content="https://mikeumus.github.io/common-noise/"><meta property="og:title" content="Common Noise: give your mesh node a second job"><meta property="og:description" content="An open network of hardware random-number generators beside mesh radios. Join with a Raspberry Pi, or hand the instructions to your AI agent. Early draft."><meta property="og:image" content="https://mikeumus.github.io/common-noise/media/share.jpg"><meta property="og:image:alt" content="A small radio on a city rooftop at dawn, with the words: Your radio hears noise. Let’s share it."><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://commonnoise.org/"><meta property="og:type" content="website"><meta property="og:url" content="https://commonnoise.org/"><meta property="og:title" content="Common Noise: give your mesh node a second job"><meta property="og:description" content="An open network of hardware random-number generators beside mesh radios. Join with a Raspberry Pi, or hand the instructions to your AI agent. Early draft."><meta property="og:image" content="https://commonnoise.org/media/share.jpg"><meta property="og:image:alt" content="A small radio on a city rooftop at dawn, with the words: Your radio hears noise. Let’s share it."><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="media/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css?v=e8328227"></head><body>
 <header class="hero"><img src="media/hero.jpg" alt="A small radio with an antenna on a city rooftop at dawn, with specks of noise in the air around it">
@@ -28,7 +28,7 @@
 <div class="two">
 <div class="card"><h3>Do it yourself</h3><ol>
 <li>Download the program. It’s one file, and you can <a href="https://github.com/mikeumus/common-noise/blob/main/common_noise.py">read it first</a>.<div class="cmd"><pre>mkdir -p ~/common-noise && cd ~/common-noise
-curl -fLO https://mikeumus.github.io/common-noise/common_noise.py</pre><button>Copy</button></div></li>
+curl -fLO https://commonnoise.org/common_noise.py</pre><button>Copy</button></div></li>
 <li>See what your computer can do, then make a random node id.<div class="cmd"><pre>python3 common_noise.py check
 python3 common_noise.py init</pre><button>Copy</button></div></li>
 <li>Let your user read the generator, then start counting. The first line needs admin rights and lasts until the next reboot.<div class="cmd"><pre>sudo chgrp "$(id -gn)" /dev/hwrng &amp;&amp; sudo chmod g+r /dev/hwrng
@@ -39,7 +39,7 @@ python3 common_noise.py run</pre><button>Copy</button></div></li>
 <li>After 12 minutes, open a second terminal and check that it’s healthy.<div class="cmd"><pre>cd ~/common-noise
 python3 common_noise.py health</pre><button>Copy</button></div></li></ol>
 <p>No Pi? Add <code>--practice</code> to <code>run</code> on any Mac or Linux computer. Practice data is marked and never counted.</p><p>To keep it running after a reboot, use the <a href="https://github.com/mikeumus/common-noise/blob/main/common-noise.service">service file</a>.</p></div>
-<div class="card"><h3>Hand it to your agent</h3><p>Paste this into an AI agent that can run commands on your Pi. It points to <a href="AGENTS.md">instructions written for agents</a>.</p><div class="cmd"><pre class="wrap">Read https://mikeumus.github.io/common-noise/AGENTS.md and help me join Common Noise with this computer. Ask me before you download or install anything, use admin rights, connect to my radio, or send anything anywhere.</pre><button>Copy</button></div>
+<div class="card"><h3>Hand it to your agent</h3><p>Paste this into an AI agent that can run commands on your Pi. It points to <a href="AGENTS.md">instructions written for agents</a>.</p><div class="cmd"><pre class="wrap">Read https://commonnoise.org/AGENTS.md and help me join Common Noise with this computer. Ask me before you download or install anything, use admin rights, connect to my radio, or send anything anywhere.</pre><button>Copy</button></div>
 <p><b>The instructions say to ask you before</b></p><ul><li>downloading or installing anything, or using admin rights</li><li>connecting to your radio</li><li>recording even a rough location</li><li>sending your data anywhere</li></ul>
 <p><b>And never to</b></p><ul><li>send test packets over the mesh</li><li>read or collect other people’s messages</li><li>go looking for patterns in the counts</li></ul></div>
 </div>
