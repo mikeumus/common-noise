@@ -1,18 +1,19 @@
-// The noise field: one dot per recorded minute. A dot sits at its minute's
-// time, at a height equal to the mean number of 1-bits its 60 bytes held
-// (100 = perfectly even), and is tinted by how far it strays from even.
-// A radar sweep crosses the field: dots light up as it approaches, peak as
-// it passes over them, then fade. It is real data, drawn as picture:
-// nothing here is simulated.
+// The noise field: one dot per radio reading. A dot sits at its minute's time,
+// and its height is how noisy the radio channel was, in dBm (higher = noisier).
+// Louder-than-usual minutes are bigger and warmer. A radar sweep crosses the
+// field: dots light up as it approaches, peak as it passes, then fade.
+// It is real data, drawn as a picture: nothing here is simulated.
+//
+// Radio noise only, on purpose. Never draw or average the random counts
+// ("ones") here: studies/shared-days promises that we won't look at them early.
 (() => {
   const DATA = "https://raw.githubusercontent.com/mikeumus/common-noise-data/main/";
   const NODES = [
-    { id: "cn-63f969ed", name: "Jetson Orin" },
     { id: "cn-7ee14923", name: "Flipper Zero" },
     { id: "cn-995f4926", name: "Flipper Zero card" }
   ];
   const WINDOW_MS = 6 * 3600 * 1000;   // show the last six hours
-  const SPAN = 24;                     // ones-count range mapped to the full height
+  const LOW = -107, HIGH = -96;        // dBm at the bottom and top of the field
   const SWEEP_S = 26;                  // seconds for the sweep to cross the field
   const canvas = document.getElementById("field-canvas");
   const note = document.getElementById("field-note");
@@ -21,11 +22,10 @@
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const dark = matchMedia("(prefers-color-scheme: dark)");
 
-  // Each lane keeps its own minutes: {t, mean, spread}
+  // Each lane keeps its own minutes: {t, dbm}
   const lanes = NODES.map(() => []);
 
-  const mean = ones => { const v = ones.filter(x => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const spread = ones => { const v = ones.filter(x => typeof x === "number"); if (v.length < 8) return null; const m = mean(v); return Math.sqrt(v.reduce((a, b) => a + (b - m) * (b - m), 0) / v.length); };
+  let usual = -103.5;                  // the middle reading of the window, set on load
 
   async function load() {
     const now = Date.now(), from = now - WINDOW_MS;
@@ -44,31 +44,30 @@
           if (!line.trim()) continue;
           try {
             const r = JSON.parse(line);
-            if (r.minute * 1000 < from || !Array.isArray(r.ones)) continue;
-            const m = mean(r.ones);
-            if (m === null) continue;   // no usable counts in this minute
-            got.push({ t: r.minute * 1000, mean: m, spread: spread(r.ones) ?? 0 });
+            const dbm = r.radio && r.radio.noise_dbm;
+            if (r.minute * 1000 < from || typeof dbm !== "number") continue;   // no radio reading in this minute
+            got.push({ t: r.minute * 1000, dbm });
           } catch (e) { /* a partial line is not fatal */ }
         }
         got.sort((a, b) => a.t - b.t);
         lanes[li] = got.filter(x => x.t >= from);
       }));
+      const all = lanes.flat().map(p => p.dbm).sort((a, b) => a - b);
+      if (all.length) usual = all[all.length >> 1];
       const total = lanes.reduce((a, l) => a + l.length, 0);
       note.textContent = total
-        ? `${total} minutes in the last six hours · each dot is one minute · height is 1-bits per byte (100 = even)`
-        : "No minutes in the last six hours yet.";
+        ? `${total} radio readings in the last six hours · higher = noisier · dashed line = the middle reading, ${String(usual).replace("-", "−")} dBm`
+        : "No radio readings in the last six hours yet.";
     } catch (e) {
       note.textContent = "The field couldn’t load just now.";
     }
   }
 
-  // colour by how far the minute strays from even: calm ink near 100, hot far away
+  // colour by how much louder than usual the minute was: calm ink, then hot
   function tint(stray, alpha) {
-    const t = Math.min(1, Math.max(0, (stray - 4) / 14));   // 4..18 -> 0..1
-    const light = dark.matches;
-    const r = Math.round(29 + t * (light ? 255 : 217));
-    const gg = Math.round(11 + t * (light ? 90 : 43));
-    const b = Math.round(38 + t * (light ? 71 : 31));
+    const t = Math.min(1, Math.max(0, stray / 12));
+    const [from, to] = dark.matches ? [[255, 238, 221], [255, 150, 90]] : [[29, 11, 38], [217, 43, 31]];
+    const [r, gg, b] = from.map((v, i) => Math.round(v + t * (to[i] - v)));
     return `rgba(${r},${gg},${b},${alpha})`;
   }
 
@@ -92,13 +91,13 @@
     g.clearRect(0, 0, w, h);
 
     const padT = 18, padB = 26, plotH = h - padT - padB;
-    const yOf = m => padT + plotH * (1 - (Math.min(100 + SPAN / 2, Math.max(100 - SPAN / 2, m)) - (100 - SPAN / 2)) / SPAN);
+    const yOf = v => padT + plotH * (1 - (Math.min(HIGH, Math.max(LOW, v)) - LOW) / (HIGH - LOW));
     const xOf = t => w * (t - (now - WINDOW_MS)) / WINDOW_MS;
 
-    // the even line at 100
+    // the middle reading
     g.strokeStyle = dark.matches ? "rgba(255,238,221,.22)" : "rgba(29,11,38,.22)";
     g.setLineDash([2, 5]); g.lineWidth = 1;
-    g.beginPath(); g.moveTo(0, yOf(100)); g.lineTo(w, yOf(100)); g.stroke();
+    g.beginPath(); g.moveTo(0, yOf(usual)); g.lineTo(w, yOf(usual)); g.stroke();
     g.setLineDash([]);
 
     // the sweep position: where the radar line is right now
@@ -107,14 +106,11 @@
 
     // dots
     lanes.forEach((lane, li) => {
-      const baseY = padT + plotH * (0.2 + 0.3 * li);   // each node gets a band, gently interleaved
       for (const p of lane) {
         const x = xOf(p.t);
         if (x < -8 || x > w + 8) continue;
-        const stray = Math.abs(p.mean - 100);
-        // breathing: each dot pulses on its own phase, amplitude tied to straying
-        const breathe = still.matches ? 0 : Math.sin(t * 1.4 + p.t / 9000 + li * 2.1) * (0.6 + Math.min(2.2, stray * 0.16));
-        const y = baseY + (yOf(p.mean) - baseY) * 0.55 + breathe * 2.2;
+        const stray = Math.max(0, p.dbm - usual) * 2.5;   // only louder than usual counts
+        const y = yOf(p.dbm);   // never moved: bobbing would look like a signal
         const r = 2.1 + Math.min(3.4, stray * 0.22) + (still.matches ? 0 : Math.sin(t * 1.4 + p.t / 9000 + li * 2.1) * 0.5);
         const gl = glow(x - sx);   // how lit this dot is by the sweep
 

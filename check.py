@@ -11,6 +11,7 @@ if "--write" in sys.argv:
     open("index.html", "w", encoding="utf-8").write(page)
 bad = []
 need = lambda ok, what: ok or bad.append(what)
+need(not re.search(r"\.ones|\.control|\.raw", read("field.js") + read("live.js")), "the home page must not read the random counts: see studies/shared-days")
 need(read("SHA256SUMS") == "".join("%s  %s\n" % (h, f) for f, h in sums.items()), "SHA256SUMS is out of date: run check.py --write")
 need('<code id="sha">%s<' % sums["common_noise.py"] in read("index.html"), "the hash on the page is out of date: run check.py --write")
 # every local link and picture exists
