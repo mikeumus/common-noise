@@ -4,7 +4,7 @@ Common Noise is an open network of hardware random-number generators sitting bes
 
 **[See the page and the film](https://mikeumus.github.io/common-noise/)** · **[Hand it to your AI agent](AGENTS.md)** · **[What we know so far](https://mikeumus.github.io/common-noise/evidence/)**
 
-> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, with a real Meshtastic or MeshCore radio, or on a real Linux Wi-Fi card. Wi-Fi on one MacBook has been read. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
+> **This is an early draft.** Two nodes, a Flipper Zero and a small Linux computer, are running in one place, and [their data is public](https://github.com/mikeumus/common-noise-data). A [pooled dataset](https://huggingface.co/datasets/common-noise/common-noise) puts it beside quantum and beacon numbers, space weather and news counts, updated weekly. The program's tests pass on Linux and macOS with simulated input. It has had one clean 16-minute run on an ARM Linux computer's hardware generator, and another on a Flipper Zero. It has never run on a real Raspberry Pi, with a real Meshtastic or MeshCore radio, or on a real Linux Wi-Fi card. Wi-Fi on one MacBook has been read. If you run it, you're testing it. [Tell us what happened.](https://github.com/mikeumus/common-noise/issues/new/choose)
 
 ## Join
 

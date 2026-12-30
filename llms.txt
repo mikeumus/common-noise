@@ -9,5 +9,6 @@
 - [Public feed](https://github.com/mikeumus/common-noise/blob/main/feed/README.md): the server code and its API; not open yet
 - [The program](https://mikeumus.github.io/common-noise/common_noise.py): one Python file, no dependencies
 - [Data](https://github.com/mikeumus/common-noise-data): every minute from the first node, posted about every five minutes, CC0
+- [Pooled dataset](https://huggingface.co/datasets/common-noise/common-noise): the same data beside quantum numbers, public beacons, space weather and news counts, updated weekly; each source has its own terms
 - [Evidence](https://mikeumus.github.io/common-noise/evidence/): method, numbers and limits of a re-analysis of Global Consciousness Project data
 - [Source](https://github.com/mikeumus/common-noise)
