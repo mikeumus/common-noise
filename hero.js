@@ -1,4 +1,4 @@
-// The moving parts of the hero picture: specks around the antenna, bars on the small screen, and a signal now and then from the far nodes. All of it is decoration, not data.
+// The moving parts of the hero picture: specks around the antenna and the rooftop nodes, bars on the small screen, and a signal now and then from the far nodes. All of it is decoration, not data.
 {
   const box = document.querySelector('.hero'), img = box.querySelector('img'), can = document.createElement('canvas'), g = can.getContext('2d'), play = document.getElementById('hero-play');
   const W = 2000, H = 1416, R = Math.random, still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,8 +28,10 @@
     play.style.top = aim.y + "px";
   };
   can.setAttribute('aria-hidden', 'true'); img.after(can);
-  const born = (s, now) => { const a = R() * 6.283, r = R() ** .6; return Object.assign(s, { x: mid[0] * W + Math.cos(a) * r * 285, y: mid[1] * H + Math.sin(a) * r * 285, vx: (R() - .5) * 26, vy: (R() - .5) * 26 - 7, r: 2.6 + R() * 2.6, t: now, life: 1.6 + R() * 3.2 }) };
-  const specks = Array.from({ length: 120 }, () => { const s = born({}, 0); s.t = -R() * s.life; return s }), bars = Array.from({ length: 12 }, () => ({ v: 1 + R() * 6, to: 1 + R() * 6 }));
+  const shades = ['#fffaf0', '#fff4e3', '#ffeed6', '#fffdf9', '#ffe9d3'];      // one warm white, in five close shades
+  const homes = [{ x: mid[0], y: mid[1], far: 285, k: 1, n: 120 }, ...far.map(([x, y], i) => { const k = [.36, .3, .32, .44][i]; return { x, y: y + .004, far: 150 * k, k, n: 20 } })];      // the radio, then a small cluster for each rooftop node
+  const born = (s, now) => { const o = s.home; const a = R() * 6.283, r = R() ** .6; return Object.assign(s, { x: o.x * W + Math.cos(a) * r * o.far, y: o.y * H + Math.sin(a) * r * o.far, vx: (R() - .5) * 26 * o.k, vy: ((R() - .5) * 26 - 7) * o.k, r: (2.6 + R() * 2.6) * Math.max(o.k, .55), c: shades[Math.floor(R() * shades.length)], t: now, life: 1.6 + R() * 3.2 }) };
+  const specks = homes.flatMap(home => Array.from({ length: home.n }, () => { const s = born({ home }, 0); s.t = -R() * s.life; return s })), bars = Array.from({ length: 12 }, () => ({ v: 1 + R() * 6, to: 1 + R() * 6 }));
   let now = 0, last = 0, beat = 0, calls = [], next = 1.2, seen = true, off = still.matches, raf = 0;
 
   const draw = () => {
@@ -52,7 +54,6 @@
       grad.addColorStop(0, 'rgba(255,250,240,' + (0.28 * hv).toFixed(3) + ')'); grad.addColorStop(1, 'rgba(255,250,240,0)');
       g.globalAlpha = 1; g.fillStyle = grad; g.beginPath(); g.arc(sx, sy, rad, 0, 7); g.fill();
     }
-    g.fillStyle = '#fffaf0';
     for (const s of specks) {
       const u = (now - s.t) / s.life; if (u < 0 || u > 1) continue;
       let x = s.x + s.vx * u * s.life, y = s.y + s.vy * u * s.life, r = s.r, pull = 0;
@@ -61,7 +62,7 @@
         if (pull > 0) { x += dx * pull * .45; y += dy * pull * .45; r += pull * 2.4; }
       }
       g.globalAlpha = Math.min(1, Math.min(1, u * 5, (1 - u) * 4) + pull * .9);
-      g.fillStyle = pull > .12 ? '#ffffff' : '#fffaf0';
+      g.fillStyle = pull > .12 ? '#ffffff' : s.c;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
     g.globalAlpha = 1;

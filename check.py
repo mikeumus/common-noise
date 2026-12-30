@@ -22,7 +22,8 @@ for p in ("index.html", "evidence/index.html", "radio/index.html"):
         elif re.match(r"[a-z]+:|#", u):
             continue
         else:
-            t = os.path.normpath(os.path.join(os.path.dirname(p), u.split("#")[0] or "."))
+            t = os.path.normpath(os.path.join(os.path.dirname(p), re.split("[#?]", u)[0] or "."))
+            if "?v=" in u: need(u.endswith(hashlib.sha256(open(t, "rb").read()).hexdigest()[:8]), "%s asks for an old %s: run stamp.py" % (p, t))
         t = t or "."
         need(os.path.isfile(os.path.join(t, "index.html") if os.path.isdir(t) else t), "%s links to %s, which is missing" % (p, u))
 # the chart and the table show the same seven sets
