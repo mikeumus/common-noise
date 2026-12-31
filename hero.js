@@ -7,28 +7,19 @@
   // The play triangle is made of specks: rows of a triangular grid, pointing right, in page pixels from its centre.
   const GAP = 7.2, SIDE = 12, mark = [];
   for (let c = 0; c < SIDE; c++) for (let j = 0; j < SIDE - c; j++) mark.push([(c - (SIDE - 1) / 3) * GAP * .866, (j - (SIDE - 1 - c) / 2) * GAP]);
-  // Put the play button on the main radio's cloud of noise, using the same crop as the picture.
+  // The play triangle balances on the tip of the antenna, using the same crop as the picture. If words or buttons are in the way, it slides down the antenna until it's clear of them.
   const placePlay = () => {
     if (!play) return;
-    const w = box.clientWidth, h = box.clientHeight, k = Math.max(w / W, h / H),
+    const w = box.clientWidth, h = box.clientHeight, k = Math.max(w / W, h / H), br = box.getBoundingClientRect(), half = 44, gap = 6,
       p = (getComputedStyle(img).objectPosition || "50% 50%").split(/\s+/).map(v => parseFloat(v) / 100),
-      ox = (w - W * k) * (isNaN(p[0]) ? .5 : p[0]), oy = (h - H * k) * (isNaN(p[1]) ? .5 : p[1]),
-      x = ox + mid[0] * W * k, pad = 52, half = 48, gap = 6;
-    let y = oy + mid[1] * H * k;
-    // Keep the button off the hero's buttons, moving it down or up if the crop brings them together.
-    const b = box.querySelector('.btns')?.getBoundingClientRect(), br = box.getBoundingClientRect();
-    if (b) {
-      const left = Math.max(pad, Math.min(w - pad, x)) - half, right = left + 2 * half,
-        top = Math.max(pad, Math.min(h - pad, y)) - half, bottom = top + 2 * half,
-        bx = [b.left - br.left, b.right - br.left], by = [b.top - br.top, b.bottom - br.top];
-      if (left < bx[1] + gap && right > bx[0] - gap && top < by[1] + gap && bottom > by[0] - gap) {
-        y = by[1] + gap + half <= h - pad ? by[1] + gap + half : by[0] - gap - half;
-      }
-    }
-    aim.x = Math.max(pad, Math.min(w - pad, x));
-    aim.y = Math.max(pad, Math.min(h - pad, y));
-    play.style.left = aim.x + "px";
-    play.style.top = aim.y + "px";
+      at = q => [(w - W * k) * (isNaN(p[0]) ? .5 : p[0]) + q[0] * W * k, (h - H * k) * (isNaN(p[1]) ? .5 : p[1]) + q[1] * H * k],
+      top = at(tip), cloud = at(mid), rest = 33 + 7 * k,
+      busy = [...box.querySelectorAll('nav,h1,.lead,.btns a')].map(e => { const r = document.createRange(); r.selectNodeContents(e); const q = (e.matches('a') ? e : r).getBoundingClientRect(); return [q.left - br.left, q.right - br.left, q.top - br.top, q.bottom - br.top] }),
+      hit = (x, y) => busy.some(b => x - half < b[1] + gap && x + half > b[0] - gap && y - half < b[3] + gap && y + half > b[2] - gap);
+    let y = top[1] - rest, x = top[0]; const slope = (cloud[0] - top[0]) / (cloud[1] - top[1]);
+    while (hit(x, y) && y < h - half) { y += 4; x = top[0] + Math.max(0, y - top[1]) * slope }
+    aim.x = Math.max(half, Math.min(w - half, x)); aim.y = Math.max(half, Math.min(h - half, y)); aim.cloud = cloud;
+    play.style.left = aim.x + "px"; play.style.top = aim.y + "px";
   };
   can.setAttribute('aria-hidden', 'true'); img.after(can);
   const shades = ['#fffaf0', '#fff4e3', '#ffeed6', '#fffdf9', '#ffe9d3'];      // one warm white, in five close shades
@@ -90,7 +81,7 @@
   still.addEventListener('change', () => { off = still.matches; go() }); document.addEventListener('visibilitychange', go);
   new IntersectionObserver(e => { seen = e[0].isIntersecting; go() }).observe(box); new ResizeObserver(() => { draw(); placePlay() }).observe(box);
   addEventListener("resize", placePlay); if (document.fonts?.ready) document.fonts.ready.then(placePlay); setTimeout(placePlay, 400);
-  // The triangle forms when the pointer is over the main radio's noise cloud, when the button has keyboard focus, and always on a touch screen.
+  // The triangle forms when the pointer is over the main radio's noise cloud or the tip of its antenna, when the button has keyboard focus, and always on a touch screen.
   let over = false;
   const offer = () => {
     aim.target = over || touch.matches || play?.matches(':focus-visible') ? 1 : 0; box.classList.toggle('play-ready', !!aim.target);
@@ -99,7 +90,7 @@
   play?.addEventListener('focus', offer); play?.addEventListener('blur', offer); touch.addEventListener('change', offer);
   box.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
-    const r = box.getBoundingClientRect(), on = Math.hypot(e.clientX - r.left - aim.x, e.clientY - r.top - aim.y) <= HOVER;
+    const r = box.getBoundingClientRect(), on = [[aim.x, aim.y], aim.cloud].some(q => q && Math.hypot(e.clientX - r.left - q[0], e.clientY - r.top - q[1]) <= HOVER);
     if (on !== over) { over = on; offer(); }
   }, { passive: true });
   box.addEventListener('pointerleave', () => { over = false; offer(); });

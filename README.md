@@ -1,3 +1,5 @@
+<img src="media/logo.png" alt="Common Noise logo: a hidden letter c in a field of cream dots on blue" width="112">
+
 # Common Noise
 
 Common Noise is an open network of hardware random-number generators sitting beside mesh radios such as Meshtastic and MeshCore nodes. Each node counts random bits once a second, on the same clock, and keeps a record in which later changes show. With a radio attached, the same record also logs how noisy the airwaves are.

@@ -41,4 +41,7 @@ for p in MD:
             need(os.path.exists(os.path.normpath(os.path.join(os.path.dirname(p), u.split("#")[0]))), "%s links to %s, which is missing" % (p, u))
 for p in MD + ["index.html", "radio/index.html", "llms.txt"]:
     need("—" not in read(p), "em dash in " + p)
+import subprocess
+r = subprocess.run([sys.executable, "make_md.py", "--check"], capture_output=True, text=True); need(r.returncode == 0, r.stderr.strip())
+for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', read("index.html"), re.S): __import__("json").loads(block)
 print("\n".join(bad) or "all good"); sys.exit(bool(bad))

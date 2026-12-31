@@ -1,4 +1,6 @@
+# People, search engines and AI agents are all welcome. Start at https://commonnoise.org/llms.txt
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
 
 Sitemap: https://commonnoise.org/sitemap.xml

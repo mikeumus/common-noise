@@ -16,10 +16,11 @@
     return { id: i0 + ',' + j0, i: i0, j: j0, in: ease(6, 78, b - a) };
   };
   const hex = c => '#' + c.match(/\d+/g).slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('');
+  const parts = () => [...document.body.children].flatMap(e => e.matches('main:not(.page)') ? [...e.children] : [e]);
   let bands = [], words = [], tiles = new Map(), W = 0, H = 0, wait = 0;
   const measure = () => {
     W = root.clientWidth; const under = hex(getComputedStyle(document.body).backgroundColor); bands = [];
-    for (const e of document.body.children) { if (e === layer || e.matches('.hero,script')) continue; const r = e.getBoundingClientRect(), b = getComputedStyle(e).backgroundColor; if (r.height) bands.push({ y: r.top + scrollY, z: r.bottom + scrollY, tone: TONES[/, 0\)$/.test(b) ? under : hex(b)] }) }
+    for (const e of parts()) { if (e === layer || e.matches('.hero,script')) continue; const r = e.getBoundingClientRect(), b = getComputedStyle(e).backgroundColor; if (r.height) bands.push({ y: r.top + scrollY, z: r.bottom + scrollY, tone: TONES[/, 0\)$/.test(b) ? under : hex(b)] }) }
     words = [...document.querySelectorAll('p,li,h1,h2,h3,td,.row span')].filter(e => !e.closest('.hero,.card,.note')).map(e => { const r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.right + scrollX, r.bottom + scrollY] }).filter(r => r[3] > r[1]);
     H = bands.length ? bands[bands.length - 1].z : 0; layer.style.height = H + 'px';
   };
@@ -58,5 +59,5 @@
   addEventListener('pointermove', e => { if (e.pointerType === 'touch' || still.matches || e.timeStamp - last < 85) return; last = e.timeStamp; pop(e.clientX, e.clientY, 2) }, { passive: true });
   addEventListener('click', e => { if (e.pointerType === 'touch' && !still.matches) pop(e.clientX, e.clientY, 5) }, { passive: true });
   addEventListener('scroll', soon, { passive: true }); addEventListener('resize', redo); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redo);
-  new MutationObserver(redo).observe(root, { attributes: true, attributeFilter: ['data-theme'] }); const ro = new ResizeObserver(redo); for (const e of document.body.children) if (e !== layer && !e.matches('script')) ro.observe(e); again();
+  new MutationObserver(redo).observe(root, { attributes: true, attributeFilter: ['data-theme'] }); const ro = new ResizeObserver(redo); for (const e of parts()) if (e !== layer && !e.matches('script')) ro.observe(e); again();
 }
