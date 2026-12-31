@@ -29,5 +29,4 @@ The random counts are sealed by the project's own plan: please don't average, sc
 ## Reading this site with a program
 
 - Every page has a Markdown copy: add `index.md` to its address, or send `Accept: text/markdown`.
-- Send your own `User-Agent`, such as `my-agent/1.0`. The host turns away Python's default one (`Python-urllib`) with a 403.
 - Contact: hello@commonnoise.org
