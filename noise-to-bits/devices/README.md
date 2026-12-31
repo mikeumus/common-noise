@@ -28,6 +28,14 @@
 
 Whatever happens, the result is written here, including "it doesn't work".
 
+## Results
+
+| Date | Device | Best guesser was right | Verdict |
+|---|---|---|---|
+| 31 December 2026 | Wi-Fi card in one MacBook Pro (Apple M4 Pro), 3,600 readings in 30 minutes | 100% | **Not suitable.** Every reading was the same number, −97 dBm |
+
+That is one computer in one place. It says the reading macOS gives is useless as a source of random bits here. It doesn't say the air is silent: the signal strength, read the same way just afterwards, did change.
+
 ## What it can't see
 
 - **Someone else hearing the same noise.** This matters most for Wi-Fi, because nearby devices share it.
