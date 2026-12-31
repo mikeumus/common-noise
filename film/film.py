@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MIT
-"""Common Noise film: every frame is a pure function of time. blender -b --factory-startup -P film.py -- SCENE [--frames a,b,c | --part i/n] [--scale 50]"""
+"""Common Noise film: every frame is a pure function of time. blender -b --factory-startup -P film.py -- SCENE [--frames a,b,c | --part i/n] [--scale 50] [--loop]"""
 import bpy, bmesh, json, math, os, random, sys
 import numpy as np
 from mathutils import Vector, Matrix, Euler
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import plan as P
 A = sys.argv[sys.argv.index("--") + 1:]; NAME = A[0]; PL = P.plan()[NAME]; CUE = PL["cues"]; FPS = P.FPS; DUR = PL["frames"] / FPS
+LOOP = "--loop" in A      # the page's map picture: 8 seconds that end where they began
+if LOOP: PL = dict(PL, frames=8 * FPS); DUR = 8.0
 opt = lambda k, d=None: A[A.index(k) + 1] if k in A else d
 hexc = lambda h, a=1: tuple(((c / 12.92) if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))) + (a,)
 SKYT, SKYB, PLUM, PLUM2, BONE, COB, HOT, INK = map(hexc, ("#f0654a", "#ffd2ae", "#3a1a44", "#63305f", "#fff3e4", "#2440ff", "#ff3d2e", "#1d0b26"))
@@ -121,7 +123,7 @@ def network(roofs, count=22, k=1.6):
 def play(links, t, t0):
     for (_, o, arc, p, ph, d) in links:
         g = ramp(t, t0 + d * .035, t0 + d * .035 + 1.1); show(o, g > 0); o.data.bevel_factor_end = max(.001, g); show(p, g >= 1)
-        u = (t * .45 + ph) % 1 * (len(arc) - 1); i = int(u); p.location = arc[i].lerp(arc[min(i + 1, len(arc) - 1)], u - i)
+        u = (t * (.5 if LOOP else .45) + ph) % 1 * (len(arc) - 1); i = int(u); p.location = arc[i].lerp(arc[min(i + 1, len(arc) - 1)], u - i)
 def device(z=10, y=-1.1):
     """The hero radio on its roof: case, small screen, antenna."""
     e = empty((0, y, z)); box(2.2, 1.1, .08, "steel", (0, 0, .04), .02, e); box(1.0, .42, 1.5, "bone", (0, 0, .85), .09, e); box(.74, .03, .5, "ink", (0, -.215, 1.18), 0, e)
@@ -204,9 +206,10 @@ def sc_map():
         v = [bm.verts.new((x + a * s, y + b * s, 0)) for a, b in cube]; bm.faces.new(v)
     o = obj("field", bm, "field"); me = o.data; me.color_attributes.new("Col", "FLOAT_COLOR", "POINT"); c0, c1, c2 = (np.array(c[:3]) for c in (COB, hexc("#ff8a5c"), HOT))
     def f(t):
-        path(t, [(0, (-36, -44, 40), (0, 2, 8), 32), (DUR, (-14, -58, 34), (2, 4, 9), 32)]); play(links, t + 9, 0)
+        if LOOP: a = math.tau * t / DUR; look((-24 + 2.6 * math.sin(a), -51.5 - 1.2 * math.cos(a), 37 + .9 * math.cos(a)), (1, 3, 8.5), 32); play(links, t + 9, 0); t += 20
+        else: path(t, [(0, (-36, -44, 40), (0, 2, 8), 32), (DUR, (-14, -58, 34), (2, 4, 9), 32)]); play(links, t + 9, 0)
         z = np.zeros(len(xy))
-        for x, y, w_, h, ph in hills: z += h * (1 + .22 * math.sin(1.7 * t + ph)) * np.exp(-((xy[:, 0] - x) ** 2 + (xy[:, 1] - y) ** 2) / (2 * w_ * w_))
+        for x, y, w_, h, ph in hills: z += h * (1 + .22 * math.sin((math.tau / 4 if LOOP else 1.7) * t + ph)) * np.exp(-((xy[:, 0] - x) ** 2 + (xy[:, 1] - y) ** 2) / (2 * w_ * w_))
         d = np.hypot(xy[:, 0], xy[:, 1]); grow = np.clip((t * 34 - d) / 16, 0, 1); u = np.clip(z / 11, 0, 1)[:, None]; col = np.where(u < .5, c0 + (c1 - c0) * u * 2, c1 + (c2 - c1) * (u * 2 - 1))
         Z = 14.2 + z * .8 * grow; Z = np.where((grow > .02) & (z > 2.2), Z, -5); co = np.empty((len(xy) * 4, 3)); me.vertices.foreach_get("co", co.ravel()) if False else None
         flat = np.empty(len(xy) * 12); me.vertices.foreach_get("co", flat); flat = flat.reshape(-1, 3); flat[:, 2] = np.repeat(Z, 4); me.vertices.foreach_set("co", flat.ravel())
