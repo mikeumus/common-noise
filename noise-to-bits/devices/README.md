@@ -48,7 +48,7 @@ Whatever happens, the result is written here, including "it doesn't work".
 | 31 December 2026 | Wi-Fi card in one MacBook Pro (Apple M4 Pro), 3,600 readings in 30 minutes | 100% | **Not suitable.** Every reading was the same number, −97 dBm |
 | 31 December 2026 | Covered built-in camera in the same MacBook Pro, 3,600 pictures in two minutes | 99.8% | **Not suitable.** Each spot nearly always stayed as it was in the picture before |
 | 31 December 2026 | Camera and microphone of the same MacBook Pro together, two minutes: the camera | 99.96% | **Not suitable**, again |
-| 31 December 2026 | The same recording: the microphone, 120,000 bits, with the camera in view | 50.3%, or 51.1% with the margin | **Not ruled out.** Seeing the camera didn't help |
+| 31 December 2026 | The same recording: the microphone, 120,000 bits, with the camera in view | 50.3%, or 51.1% with the margin | **Not ruled out.** The room was quiet, but not silent. Seeing the camera didn't help |
 
 **The mix.** The microphone and the failed camera were hashed together. Counting only the microphone's bits, at 0.90 each, they filled 52 blocks, enough for 13,312 output bits. Those were thrown away. The machinery worked. That says nothing about how good the bits were.
 
