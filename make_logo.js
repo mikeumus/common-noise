@@ -1,8 +1,8 @@
 // Writes the two still logos, from the same formula as logo.js.   node make_logo.js
 //   media/logo.svg  cream dots on a blue tile, for places where it stands alone: profile pictures, home-screen icons, the README
-//   media/mark.svg  dots only, for beside the name in the header, where it takes the colour of the text and the letter gets a little more ink because it's small
+//   media/mark.svg  dots only, for beside the name in the header, where it takes the colour of the text, and the letter gets a little more ink because it's small (on blue it needs more still)
 const C = ['.........', '...###...', '..#####..', '.##...##.', '.##......', '.##...##.', '..#####..', '...###...', '.........'], H = (x, y, k) => { const v = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v) };
-for (const [file, extra] of [['logo', 0], ['mark', .17]]) {
+for (const [file, extra] of [['logo', .25], ['mark', .17]]) {
 let o = '';
 for (let y = 1; y < 10; y++) for (let x = 1; x < 10; x++) {
   if (Math.min(x, 10 - x) + Math.min(y, 10 - y) < 4) continue;
