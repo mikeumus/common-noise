@@ -1,7 +1,9 @@
 // The noise field: one dot per radio reading. A dot sits at its minute's time,
 // and its height is how noisy the radio channel was, in dBm (higher = noisier).
-// Louder-than-usual minutes are bigger and warmer. A radar sweep crosses the
-// field: dots light up as it approaches, peak as it passes, then fade.
+// Louder-than-usual minutes are bigger and warmer. A line sweeps the field from
+// the left: a dot appears only once the line has passed it, lit up at first, and
+// stays. When every dot is out, the field rests, fades and is swept again.
+// With reduced motion there is no line, and every dot is simply there.
 // It is real data, drawn as a picture: nothing here is simulated.
 //
 // Radio noise only, on purpose. Never draw or average the random counts
@@ -15,6 +17,7 @@
   const WINDOW_MS = 6 * 3600 * 1000;   // show the last six hours
   const LOW = -107, HIGH = -96;        // dBm at the bottom and top of the field
   const SWEEP_S = 26;                  // seconds for the sweep to cross the field
+  const REST_S = 6, FADE_S = 1.2;      // seconds with every dot out, then the fade before the next sweep
   const canvas = document.getElementById("field-canvas");
   const note = document.getElementById("field-note");
   if (!canvas) return;
@@ -53,7 +56,7 @@
         lanes[li] = got.filter(x => x.t >= from);
       }));
       const all = lanes.flat().map(p => p.dbm).sort((a, b) => a - b);
-      if (all.length) usual = all[all.length >> 1];
+      if (all.length) { usual = all[all.length >> 1]; ready = true; }
       const total = lanes.reduce((a, l) => a + l.length, 0);
       note.textContent = total
         ? `${total} radio readings in the last six hours · higher = noisier · dashed line = the middle reading, ${String(usual).replace("-", "−")} dBm`
@@ -71,14 +74,14 @@
     return `rgba(${r},${gg},${b},${alpha})`;
   }
 
-  // The radar glow: how lit a dot is by the sweep, given how far the sweep
-  // is from the dot in pixels. Rises over the last ~150px, peaks at the
-  // line, then fades away over ~240px behind it.
-  function glow(dx) {
-    if (dx > 0) return Math.max(0, 1 - dx / 150);        // ahead of the line: rising
-    const d = -dx;
-    return Math.max(0, 1 - d / 240) * 0.9;               // behind the line: fading
-  }
+  // How lit a dot is, given how many pixels the line is past it: brightest as
+  // the line leaves it, then calmer over ~240px.
+  const glow = past => past < 0 ? 0 : Math.max(0, 1 - past / 240) * 0.9;
+
+  // The sweep's clock starts when the field is first in view with its readings
+  // loaded, so nobody arrives halfway through.
+  let began = 0, ready = false, inView = false;
+  const begin = now => { if (!began && ready && inView) began = now; };
 
   function draw(now) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -102,19 +105,23 @@
 
     // the sweep position: where the radar line is right now
     const t = now / 1000;
-    const sx = still.matches ? -9999 : w * ((t / SWEEP_S) % 1);
+    begin(now);
+    const at = began ? ((now - began) / 1000) % (SWEEP_S + REST_S + FADE_S) : 0;
+    const sx = still.matches ? Infinity : began ? w * at / SWEEP_S : -1;
+    const shown = still.matches ? 1 : Math.min(1, (SWEEP_S + REST_S + FADE_S - at) / FADE_S);
 
     // dots
     lanes.forEach((lane, li) => {
       for (const p of lane) {
         const x = xOf(p.t);
-        if (x < -8 || x > w + 8) continue;
+        if (x < -8 || x > w + 8 || x > sx) continue;      // the line hasn't passed this one yet
         const stray = Math.max(0, p.dbm - usual) * 2.5;   // only louder than usual counts
         const y = yOf(p.dbm);   // never moved: bobbing would look like a signal
         const r = 2.1 + Math.min(3.4, stray * 0.22) + (still.matches ? 0 : Math.sin(t * 1.4 + p.t / 9000 + li * 2.1) * 0.5);
-        const gl = glow(x - sx);   // how lit this dot is by the sweep
+        const gl = glow(sx - x);   // how lit this dot is by the sweep
+        g.globalAlpha = shown * Math.min(1, (sx - x) / 14);   // a quick fade in, not a pop
 
-        // halo: a soft glow that swells as the sweep nears and fades behind it
+        // halo: a soft glow that fades behind the sweep
         if (gl > 0.02) {
           const halo = g.createRadialGradient(x, y, 0, x, y, r * (2.2 + 3.4 * gl));
           const hc = dark.matches ? "255,214,140" : "217,43,31";
@@ -129,8 +136,10 @@
       }
     });
 
+    g.globalAlpha = 1;
+
     // the sweep line itself: a bright edge with a soft trail behind it
-    if (!still.matches && sx > -1000) {
+    if (!still.matches && sx >= 0 && sx <= w) {
       const trail = g.createLinearGradient(sx - 90, 0, sx, 0);
       trail.addColorStop(0, "rgba(0,0,0,0)");
       trail.addColorStop(1, dark.matches ? "rgba(255,214,140,.10)" : "rgba(217,43,31,.07)");
@@ -151,6 +160,7 @@
     }
   }
 
+  new IntersectionObserver(e => { inView = e[0].isIntersecting; }, { threshold: 0.4 }).observe(canvas);
   function frame() { draw(Date.now()); requestAnimationFrame(frame); }
 
   load();
