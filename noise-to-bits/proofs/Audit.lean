@@ -17,3 +17,8 @@ open NoiseRng
 #print axioms related_bits_short_key
 #print axioms key_reuse
 #print axioms related_bits_key_reuse
+#print axioms two_sources_short_key
+#print axioms broken_second_source
+#print axioms two_sources_key_reuse
+#print axioms copycat_xor
+#print axioms copycat_hash

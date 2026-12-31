@@ -25,6 +25,24 @@ The second command should list nothing beyond Lean's three standard axioms: `pro
 | Sliding the key along | `related_bits_short_key` in [ShortKey.lean](LeanExperiments/ShortKey.lean) | The same promise, with a key of only `n + m − 1` bits |
 | Using one key again and again | `related_bits_key_reuse` in [KeyReuse.lean](LeanExperiments/KeyReuse.lean) | `k` blocks with one key are together within `k × d` of fair |
 
+## Mixing two devices
+
+This part is newer than the film, and the program can't mix devices yet. The proofs are in [TwoSources.lean](LeanExperiments/TwoSources.lean).
+
+Suppose two devices take turns giving bits, and everything is hashed together with one key.
+
+| Theorem | In words |
+|---|---|
+| `two_sources_short_key` | Both devices count. With `a` bits guessable at most `g` and `b` bits at most `h`, `(2d)² ≤ 2^m × g^a × h^b` |
+| `broken_second_source` | The second device may be stuck, copy the first, or be run by someone who reads every earlier bit. The first device's own promise still holds in full |
+| `two_sources_key_reuse` | The same, for many blocks with one key |
+| `copycat_xor` | **A simpler mix can fail completely.** Compare the two bits: same gives 0, different gives 1. If the second device just repeats the first, every result is 0, even if the first is a perfect coin |
+| `copycat_hash` | Hashing the same two devices still gives nearly fair bits |
+
+The first device's bits must be hard to guess for someone who has seen all earlier bits from *both* devices. Testing each device alone doesn't show that. Neither device may see the key, and the output must not reach them.
+
+## What the words mean
+
 "Within `d` of fair" covers every possible test, including one that is shown the key afterwards.
 
 The other files are groundwork: [NoiseRng.lean](LeanExperiments/NoiseRng.lean), [Variance.lean](LeanExperiments/Variance.lean), [ManyEggs.lean](LeanExperiments/ManyEggs.lean) and [Extractor.lean](LeanExperiments/Extractor.lean). They also prove the average and spread of a count of 200 fair bits.
@@ -38,12 +56,13 @@ The other files are groundwork: [NoiseRng.lean](LeanExperiments/NoiseRng.lean), 
 
 ## A second check
 
-Three small Python scripts test the same statements by brute force on tiny made-up sources, without using Lean. Each takes a few seconds.
+Four small Python scripts test the same statements by brute force on tiny made-up sources, without using Lean. Each takes a few seconds.
 
 ```sh
 python3 check_hashing.py
 python3 check_short_key.py
 python3 check_key_reuse.py
+python3 check_two_sources.py
 ```
 
 ## Sources
