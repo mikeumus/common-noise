@@ -2,7 +2,7 @@
 
 [Noise to random bits](../README.md) needs one number from you: `g`, the best chance anyone has of guessing the device's next raw bit. This test looks for reasons to say a device is *worse* than hoped. It can rule a device out. **It can never prove one safe**, because someone may know a better way to guess.
 
-## The rules, written before the first recording
+## The rules, written before each device's first recording
 
 **What is recorded.** A short, separate recording made only for this test. It never uses the network's records or their counts.
 
@@ -10,6 +10,7 @@
 |---|---|
 | Wi-Fi card | Is the noise reading, a whole number of dBm, odd or even? Read twice a second for 30 minutes, listening only |
 | Covered camera | Is the brightness odd or even, at 192 spots far apart, in every picture? Two minutes at 30 pictures a second. A computer's camera, or a phone's used as one |
+| Microphone input (added 31 December 2026, after the first two results and before any recording) | Is the last digit of a 24-bit sample odd or even? 1,000 samples a second, evenly spaced, for two minutes in a quiet room |
 
 **How it is guessed.** [`guess.py`](guess.py) goes through the bits in order and guesses each one before seeing it. It learns only from earlier bits. It has these guessers:
 
@@ -24,7 +25,7 @@
 - **Over 0.90: not suitable** with our normal settings.
 - **0.90 or less: not ruled out.** We would then use at least 0.90, never the lower number we measured.
 - **Too few bits** (margin over 0.05): no verdict.
-- A camera that isn't covered, or gives pure black, gets no verdict.
+- A camera that isn't covered, or gives pure black, gets no verdict. Nor does a microphone if more than half its samples are exactly zero, which means it is muted or not allowed.
 
 Whatever happens, the result is written here, including "it doesn't work".
 
@@ -45,4 +46,5 @@ A first try at the camera test stopped and kept nothing. We think the recorder's
 
 - **Someone else hearing the same noise.** This matters most for Wi-Fi, because nearby devices share it.
 - **A device that makes up its own grain,** as some cameras do. That can look perfect here and still be predictable to someone who knows the recipe.
+- **Sound that others can hear.** For a microphone, the test sees only the last digits. It can't say how much of them comes from the room and how much from the circuit. A pass would need a second test for that.
 - **Other days.** Heat, updates and settings change a device's noise.

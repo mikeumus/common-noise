@@ -1,6 +1,6 @@
 """Made-up sources with known answers.   python3 -m unittest test_devices   (offline)"""
-import random, unittest
-import guess, record_camera as cam
+import io, random, struct, unittest
+import guess, record_camera as cam, record_mic as mic
 
 
 def frames(n, f, sites=192, seed=1):
@@ -52,6 +52,16 @@ class T(unittest.TestCase):
         spiky = lambda n: noisy(n)[:5000] + b"\xff" + noisy(n)[5001:]; self.assertEqual(cam.collect(spiky, 300)["pictures"], 300)      # one bright dot is noise
         def leak(n): b = bytearray(noisy(n)); i = cam.AT[100]; b[i - 60:i + 60] = b"\x60" * 120; return bytes(b)
         self.assertIn("light", cam.collect(leak, 300)["refused"]); self.assertIn("light", cam.collect(lambda n: b"\xb0" * size, 300)["refused"]); self.assertIn("black", cam.collect(lambda n: b"\x10" * size, 300)["refused"]); self.assertIn("arrived", cam.collect(lambda n: b"", 300)["refused"])
+
+    def test_the_microphone_recorder(self):
+        r, rate = random.Random(6), 48000
+        def au(sample, seconds=14, channels=1, rate=rate, kind=5): return io.BytesIO(b".snd" + struct.pack(">5I", 28, 0xFFFFFFFF, kind, rate, channels) + b"\0" * 4 + b"".join(struct.pack(">i", sample(i, c)) for i in range(rate * seconds) for c in range(channels))).read
+        out = mic.collect(au(lambda i, c: (i // 48 % 2) << 8 if i % 48 == 0 else 0x7F000000), 12); self.assertEqual(out["bits"], "01" * 6000)      # the right digit of the right samples
+        self.assertIn("zero", mic.collect(au(lambda i, c: 0), 12)["refused"]); self.assertIn("no sound", mic.collect(io.BytesIO().read, 12)["refused"])
+        self.assertIn("rate", mic.collect(au(lambda i, c: 1, 1, rate=44100 + 50), 12)["refused"]); self.assertIn("early", mic.collect(au(lambda i, c: 256, 5), 12)["refused"])
+        self.assertEqual(mic.collect(au(lambda i, c: 0 if c else 3 << 8, 13, 2, 8000), 11)["bits"], "1" * 11000)
+        coarse = mic.collect(au(lambda i, c: r.randrange(-9, 9) << 16), 12)      # a 16-bit input dressed up as 24 has nothing in its last digit
+        self.assertEqual(guess.judge([int(c) for c in coarse["bits"]])["verdict"], "not suitable")
 
 
 if __name__ == "__main__": unittest.main()
