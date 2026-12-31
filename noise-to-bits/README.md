@@ -35,8 +35,7 @@ output together is within the target of perfectly fair. No test, however clever,
 than that against it, even one that is shown the key afterwards.
 
 This is known mathematics, the *leftover hash lemma* (Impagliazzo, Levin and Luby 1989), not a
-discovery. The maths was checked by computer in the Lean proof assistant (`Hashing.lean`,
-`ShortKey.lean`, `KeyReuse.lean`). Those files aren't published yet, so for now you have to take our word for it. **This Python program was not.** It was only tested.
+discovery. The maths was checked by computer in the Lean proof assistant, and [you can check it yourself](proofs/README.md). **This Python program was not.** It was only tested.
 
 ## What the health checks catch, and what they miss
 

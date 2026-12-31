@@ -66,7 +66,7 @@ def convert(path, url):
 files = {p[:-4] + "md": convert(p, u) for p, u in PAGES.items()}
 read = lambda p: open(p, encoding="utf-8").read()
 absolute = lambda t, d: re.sub(r"\]\((?![a-z]+:|#)([^)\s]+)\)", lambda m: "](%s)" % urljoin("https://github.com/mikeumus/common-noise/blob/main/" + d, m[1]), t)
-full = [read("llms.txt")] + [files[k] for k in files] + [absolute(read(p), os.path.dirname(p) + "/" if "/" in p else "") for p in ("AGENTS.md", "README.md", "flipper/README.md", "feed/README.md", "noise-to-bits/README.md", "studies/shared-days/README.md", "DATA-LICENSE.md")]
+full = [read("llms.txt")] + [files[k] for k in files] + [absolute(read(p), os.path.dirname(p) + "/" if "/" in p else "") for p in ("AGENTS.md", "README.md", "flipper/README.md", "feed/README.md", "noise-to-bits/README.md", "noise-to-bits/proofs/README.md", "studies/shared-days/README.md", "DATA-LICENSE.md")]
 files["llms-full.txt"] = "\n\n---\n\n".join(t.strip() for t in full) + "\n"
 old = [p for p, t in files.items() if not os.path.exists(p) or read(p) != t]
 if "--check" in sys.argv: sys.exit("out of date, run make_md.py: " + ", ".join(old) if old else 0)

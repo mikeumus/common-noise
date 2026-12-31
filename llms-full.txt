@@ -20,7 +20,7 @@ The random counts are sealed by the project's own plan: please don't average, sc
 
 - [Public feed](https://github.com/mikeumus/common-noise/blob/main/feed/README.md): the server code and its API; not open yet
 - [The program](https://commonnoise.org/common_noise.py): one Python file, no dependencies
-- [Noise to fair bits](https://commonnoise.org/noise-to-bits/index.md): how to turn uneven noise into nearly fair bits, with a film and [a one-file Python program](https://commonnoise.org/noise-to-bits/noise_to_bits.py); tried only on made-up noise, not for cryptography, and not to be run on the sealed counts
+- [Noise to fair bits](https://commonnoise.org/noise-to-bits/index.md): how to turn uneven noise into nearly fair bits, with a film and [a one-file Python program](https://commonnoise.org/noise-to-bits/noise_to_bits.py); [its maths is proved in Lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/README.md), but the program is only tested, on made-up noise; not for cryptography, and not to be run on the sealed counts
 - [Data](https://github.com/mikeumus/common-noise-data): every minute from the first node, posted about every five minutes, CC0
 - [API guide](https://api.commonnoise.org/llms.txt) and [OpenAPI 3.1 file](https://api.commonnoise.org/openapi.json): read-only access to the same published data, no key needed; it computes no statistics
 - [Pooled dataset](https://huggingface.co/datasets/common-noise/common-noise): the same data beside quantum numbers, public beacons, space weather and news counts, updated weekly; each source has its own terms
@@ -408,7 +408,7 @@ That depends on one number: the best chance anyone has of guessing the next bit,
 If that number is right, and the key is random and never reaches the device, even the cleverest test could beat a blind guess by less than one part in a trillion. That covers everything one key is ever used for.
 
 ## What’s proved, and what isn’t
-- **The main maths is proved.** It’s decades old, and is known as the leftover hash lemma. A computer checked our proof of it. We haven’t published the proof files yet.
+- **The main maths is proved.** It’s decades old, and is known as the leftover hash lemma. A computer checked our proof of it, and [you can check it too](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/README.md).
 - **One extra step is only argued on paper.** It covers stopping early when the noise goes wrong.
 - **The program is tested, not proved.** It has only been tried on made-up noise, never on a real device.
 
@@ -617,7 +617,7 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise
 | **Dice nobody owns** | Each node seals a random number, then reveals it; the sum is a draw anyone can check | Design only. It needs a rule for nodes that refuse to reveal. Never use public randomness for passwords or keys |
 | **A fair test of an old question** | Publish the rules first, then look at the data once | [The rules for the first study](https://github.com/mikeumus/common-noise/blob/main/studies/shared-days/README.md) are fixed. Its first day is New Year 2027 |
 | **Real noise for classrooms** | Hardware noise next to a control made from a public formula | Follows from the first nodes |
-| **Fair bits from uneven noise** | A secret key picks bits; odd or even gives the answer. [Film and guide](https://commonnoise.org/noise-to-bits/) | [Program built](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md), tried only on made-up noise |
+| **Fair bits from uneven noise** | A secret key picks bits; odd or even gives the answer. [Film and guide](https://commonnoise.org/noise-to-bits/) | [Program built](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md), tried only on made-up noise. [Maths proved](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/README.md) and checked by computer |
 
 ## The old question
 
@@ -834,8 +834,7 @@ output together is within the target of perfectly fair. No test, however clever,
 than that against it, even one that is shown the key afterwards.
 
 This is known mathematics, the *leftover hash lemma* (Impagliazzo, Levin and Luby 1989), not a
-discovery. The maths was checked by computer in the Lean proof assistant (`Hashing.lean`,
-`ShortKey.lean`, `KeyReuse.lean`). Those files aren't published yet, so for now you have to take our word for it. **This Python program was not.** It was only tested.
+discovery. The maths was checked by computer in the Lean proof assistant, and [you can check it yourself](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/README.md). **This Python program was not.** It was only tested.
 
 ## What the health checks catch, and what they miss
 
@@ -918,6 +917,64 @@ python3 -m unittest test_noise_to_bits     # 31 tests, about a second
 python3 -m unittest test_mutations         # breaks the program 29 ways; every break must be noticed
 python3 simulate.py                        # the table above, about 20 seconds
 ```
+
+---
+
+# The proofs behind noise to fair bits
+
+These files prove the main maths of [the noise-to-bits program](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md) in [Lean](https://lean-lang.org), a program that checks every step of a proof. You don't have to trust us, or follow the proofs, to know that they hold. You do need to check that the statements say what you think they say. They are listed below.
+
+None of this maths is new. We wrote it out so that a computer could check it. An AI agent, Claude, helped write the proofs, and Grok wrote part of the first file.
+
+## Check them yourself
+
+[Install Lean](https://lean-lang.org/install/), then run this in this folder. The first run downloads the right Lean version. After that it takes a few seconds.
+
+```sh
+lake build                  # checks every proof
+lake env lean Audit.lean    # shows what the main ones rest on
+```
+
+The second command should list nothing beyond Lean's three standard axioms: `propext`, `Classical.choice` and `Quot.sound`. A gap would show up as `sorryAx`. Nothing else is needed, not even Mathlib.
+
+## What is proved
+
+| In the film | Theorem | In words |
+|---|---|---|
+| The old pairs trick is fair | `extractor_stream` in [ExtractorStream.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/ExtractorStream.lean) | If the flips are independent and all lean the same way, every output of a given length is equally likely |
+| It breaks when flips affect each other | `vonNeumann_fails_on_related_bits` in [Hashing.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/Hashing.lean) | An example with related bits where the trick's output is unfair |
+| A secret key fixes that | `related_bits_hash` in [Hashing.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/Hashing.lean) | If no bit can be guessed with chance above `g`, then `n` bits hash to `m` bits within `d` of fair, where `(2d)² ≤ 2^m × g^n` |
+| Sliding the key along | `related_bits_short_key` in [ShortKey.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/ShortKey.lean) | The same promise, with a key of only `n + m − 1` bits |
+| Using one key again and again | `related_bits_key_reuse` in [KeyReuse.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/KeyReuse.lean) | `k` blocks with one key are together within `k × d` of fair |
+
+"Within `d` of fair" covers every possible test, including one that is shown the key afterwards.
+
+The other files are groundwork: [NoiseRng.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/NoiseRng.lean), [Variance.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/Variance.lean), [ManyEggs.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/ManyEggs.lean) and [Extractor.lean](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/LeanExperiments/Extractor.lean). They also prove the average and spread of a count of 200 fair bits.
+
+## What is not proved
+
+- **That any real device meets the promise.** The guessing chance `g` is an assumption, and so is a uniform key that never reaches the device.
+- **The Python program.** It follows `windowHash`, but it was tested, not proved.
+- **Stopping early.** The program stops when its health checks fail, and that gives a little away. It allows for this by using more noise. The reason is [argued on paper](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md#one-step-that-is-not-in-lean), not in Lean.
+- **Anything about recorded data.** These are statements about ideal bits.
+
+## A second check
+
+Three small Python scripts test the same statements by brute force on tiny made-up sources, without using Lean. Each takes a few seconds.
+
+```sh
+python3 check_hashing.py
+python3 check_short_key.py
+python3 check_key_reuse.py
+```
+
+## Sources
+
+- The pairs trick: John von Neumann, 1951.
+- The leftover hash lemma: Impagliazzo, Levin and Luby, 1989.
+- The short sliding key: Mansour, Nisan and Tiwari, 1990; Krawczyk, 1994.
+
+Licence: MIT.
 
 ---
 

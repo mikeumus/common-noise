@@ -1,0 +1,6 @@
+name = "noise-to-bits-proofs"
+version = "0.1.0"
+defaultTargets = ["LeanExperiments"]
+
+[[lean_lib]]
+name = "LeanExperiments"

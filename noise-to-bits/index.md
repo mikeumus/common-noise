@@ -27,7 +27,7 @@ That depends on one number: the best chance anyone has of guessing the next bit,
 If that number is right, and the key is random and never reaches the device, even the cleverest test could beat a blind guess by less than one part in a trillion. That covers everything one key is ever used for.
 
 ## What’s proved, and what isn’t
-- **The main maths is proved.** It’s decades old, and is known as the leftover hash lemma. A computer checked our proof of it. We haven’t published the proof files yet.
+- **The main maths is proved.** It’s decades old, and is known as the leftover hash lemma. A computer checked our proof of it, and [you can check it too](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/proofs/README.md).
 - **One extra step is only argued on paper.** It covers stopping early when the noise goes wrong.
 - **The program is tested, not proved.** It has only been tried on made-up noise, never on a real device.
 

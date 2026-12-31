@@ -88,7 +88,7 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise
 | **Dice nobody owns** | Each node seals a random number, then reveals it; the sum is a draw anyone can check | Design only. It needs a rule for nodes that refuse to reveal. Never use public randomness for passwords or keys |
 | **A fair test of an old question** | Publish the rules first, then look at the data once | [The rules for the first study](studies/shared-days/README.md) are fixed. Its first day is New Year 2027 |
 | **Real noise for classrooms** | Hardware noise next to a control made from a public formula | Follows from the first nodes |
-| **Fair bits from uneven noise** | A secret key picks bits; odd or even gives the answer. [Film and guide](https://commonnoise.org/noise-to-bits/) | [Program built](noise-to-bits/README.md), tried only on made-up noise |
+| **Fair bits from uneven noise** | A secret key picks bits; odd or even gives the answer. [Film and guide](https://commonnoise.org/noise-to-bits/) | [Program built](noise-to-bits/README.md), tried only on made-up noise. [Maths proved](noise-to-bits/proofs/README.md) and checked by computer |
 
 ## The old question
 
