@@ -5,6 +5,9 @@
   python3 publish.py URL            keep sending each new minute, until Ctrl-C
   python3 publish.py URL --once     send what is saved now, then stop
   python3 publish.py URL --dry-run  show the next line that would be sent; sends nothing
+  python3 publish.py URL --invite CODE    the first time, if the feed's owner gave you a code
+
+The first time, it says what will be public and asks you to agree. Nothing is sent before that.
 
 Everything sent is public straight away, and stays public for good. It sends the record lines exactly as saved: the counts, the control, the
 times, your random node id, the kind of generator, and the radio's noise reading. Lines made with --raw also hold the bits. It doesn't send
@@ -16,10 +19,38 @@ import argparse, hashlib, json, os, re, secrets, sys, time, urllib.error, urllib
 import common_noise as cn
 
 
+PUBLIC = """This makes your node's records public, for good. They can't be taken back.
+
+  What everyone will see: the counts, any raw bits you kept, the radio's noise readings, your random node id and the kind of generator.
+  They will also see every minute your node was running. That can hint at when someone is home, or when your power was out.
+  Not sent: your name, your area, or messages from your radio. The feed's website sees your internet address, as any website does.
+  Your records so far are sent too, not only new ones. Anyone may copy them and use them for anything (CC0).
+"""
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: it would hand this node's key to another website."""
+    def redirect_request(self, *a): return None
+
+
+def agreed(url, yes=False):
+    """Ask once for each feed address, and remember the answer."""
+    p = os.path.join(cn.ROOT, "feed.agreed"); url = url.rstrip("/")
+    if os.path.exists(p):
+        with open(p) as f:
+            if url in f.read().splitlines(): return True
+    print(PUBLIC, flush=True)
+    if not yes:
+        if not sys.stdin.isatty(): sys.exit("nothing sent. Run this yourself once to agree, or add --yes if you have read the text above")
+        if input("Send to %s? Type yes to agree: " % url).strip().lower() != "yes": return False
+    with open(p, "a") as f: f.write(url + "\n")
+    return True
+
+
 class Publisher:
     BATCH, LOOK, WAIT, SLOW = 60, 1, 15, 300
 
-    def __init__(self, url, node):
+    def __init__(self, url, node, invite=None):
         if not re.match(r"https://|http://(127\.0\.0\.1|localhost)[:/]", url):
             sys.exit("the address must start with https://")
         p = os.path.join(cn.ROOT, "feed.key")
@@ -28,6 +59,7 @@ class Publisher:
                 f.write(secrets.token_hex(32))
         with open(p) as f:
             self.key = f.read().strip()
+        self.invite, self.web = invite, urllib.request.build_opener(Stay)
         self.url, self.said, self.sent = url.rstrip("/") + "/v1/nodes/" + node, None, None
 
     def say(self, t):
@@ -35,9 +67,9 @@ class Publisher:
             print(t, flush=True); self.said = t
 
     def post(self, body):
-        q = urllib.request.Request(self.url, body, {"Authorization": "Bearer " + self.key, "Content-Type": "application/x-ndjson", "User-Agent": "common-noise/1"})
+        q = urllib.request.Request(self.url, body, {"Authorization": "Bearer " + self.key, "Content-Type": "application/x-ndjson", "User-Agent": "common-noise/1", **({"X-Invite": self.invite} if self.invite else {})})
         try:
-            with urllib.request.urlopen(q, timeout=20) as f:
+            with self.web.open(q, timeout=20) as f:
                 return f.status, json.loads(f.read())
         except urllib.error.HTTPError as e:
             try:
@@ -93,12 +125,14 @@ class Publisher:
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("url"); p.add_argument("--once", action="store_true"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--invite", metavar="CODE"); p.add_argument("--yes", action="store_true", help="agree that your records become public for good")
     a = p.parse_args(argv); cfg = cn.config() or sys.exit("set up the node first: common_noise.py init")
     if a.dry_run:
         last = None
         for last in Publisher.saved(): pass
         print(last.decode() if last else "nothing recorded yet"); return 0
-    f = Publisher(a.url, cfg["node"])
+    f = Publisher(a.url, cfg["node"], a.invite)
+    if not agreed(a.url, a.yes): print("nothing sent"); return 1
     if a.once:
         try:
             return 0 if f.send() else 1

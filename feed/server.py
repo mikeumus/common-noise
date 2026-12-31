@@ -12,14 +12,25 @@
 
 Lines are only added, never changed. Every line is checked before it is kept: format, chain, control formula and raw bits.
 Nothing free-form is accepted, so the feed can't be used to host anything else. Addresses of senders and readers are not stored.
+Nobody can start a new node without an invite, unless the feed runs with --open. Invites and blocks take effect at once, with no restart:
+
+  python3 feed/server.py --dir DIR --invite [ID]    print a one-time code for one new node (with ID: only that id, and nobody else can take it)
+  python3 feed/server.py --dir DIR --block ID       hide a node and refuse its lines. Its files are kept. --unblock ID undoes it
+
 There are no averages or scores, on purpose. Standard library only, Python 3.9+. Run it behind a web server that adds HTTPS."""
-import argparse, base64, hashlib, hmac, json, os, queue, re, shutil, sys, threading, time
+import argparse, base64, hashlib, hmac, json, os, queue, re, secrets, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 GENESIS = "0" * 64
 MAX_BODY, MAX_LINES, MAX_NODES, MAX_STREAMS, EARLY = 1 << 20, 120, 300, 100, 120
+MAX_OPEN = 250                                                # connections at once
 NEW_PER_HOUR, KEEP_FREE, BIRTH = 20, 5 << 30, 1_796_083_200   # limits on filling the disk; no node can have more lines than there were minutes since 1 December 2026
 SOURCE = re.compile(r"hwrng:[\w.\-]{1,40}|flipper:stm32wb55|camera:v1|radio-only")   # practice data is refused
+ID = re.compile(r"cn-[0-9a-f]{8}")
+# What a radio or camera may say about itself. These are lists, not free text, so nobody can write words or links into a permanent public record.
+SETUP = re.compile(r"\d{1,5}(\.\d{1,4})?(/\d{1,5}(\.\d{1,4})?){0,2}|[A-Z]{2,5}(_\d{2,3})?/((VERY_)?(LONG|MEDIUM|SHORT)_(FAST|SLOW|MODERATE|TURBO)|\d{1,5}/\d{1,2})")
+REFUSED = {"no_picture", "small", "light", "repeats", "slow", "quiet", "stuck", "flicker", "smooth"}
+CHECKS = {"light", "repeats", "changed", "stuck", "odd", "odd_corr", "oneway", "side", "again"}
 NUM = (int, float)
 
 
@@ -66,16 +77,55 @@ def fault(raw, r, node, prev, seq, now):
     if q is not None:
         if not isinstance(q, dict) or set(q) - {"noise_dbm", "channel_pct", "uptime_s", "t", "via", "setup"}: return "radio"
         if any(not number(q[k]) for k in ("noise_dbm", "channel_pct", "uptime_s", "t") if k in q): return "radio"
-        if q.get("via") not in (None, "meshtastic", "meshcore", "flipper") or not (q.get("setup") is None or isinstance(q["setup"], str) and re.fullmatch(r"[A-Za-z0-9_./]{1,40}", q["setup"])): return "radio"
+        if q.get("via") not in (None, "meshtastic", "meshcore", "flipper", "wifi") or not (q.get("setup") is None or isinstance(q["setup"], str) and SETUP.fullmatch(q["setup"])): return "radio"
     c = r.get("camera")
     if c is not None:
         if not isinstance(c, dict) or set(c) - {"size", "exposure", "refused", "raw"} or not re.fullmatch(r"\d{2,4}x\d{2,4}", str(c.get("size"))) or c.get("exposure") not in ("auto", "manual"): return "camera"
-        for k in ("refused", "raw"):
-            if not isinstance(c.get(k), dict) or len(c[k]) > 12 or any(not re.fullmatch(r"[a-z_]{1,16}", a) or not (b is None or number(b)) for a, b in c[k].items()): return "camera"
+        for k, names in (("refused", REFUSED), ("raw", CHECKS)):
+            if not isinstance(c.get(k), dict) or set(c[k]) - names or any(not (b is None or number(b)) for b in c[k].values()): return "camera"
+
+
+class Gate:
+    """Two small files the owner edits with the commands above: invites (a code's fingerprint, and the id it is for, if any) and blocked (ids)."""
+    def __init__(self, root):
+        self.root, self.seen = root, {}
+
+    def lines(self, name):
+        p = os.path.join(self.root, name)
+        try: s = os.stat(p)
+        except FileNotFoundError: return []
+        now = (s.st_mtime_ns, s.st_size, s.st_ino)
+        if self.seen.get(name, (None,))[0] != now:
+            with open(p) as f: self.seen[name] = (now, f.read().split("\n"))
+        return [x for x in self.seen[name][1] if x]
+
+    def write(self, name, lines):
+        p = os.path.join(self.root, name); t = p + "." + secrets.token_hex(4)
+        with os.fdopen(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f: f.write("".join(x + "\n" for x in lines))
+        if os.geteuid() == 0: o = os.stat(self.root); os.chown(t, o.st_uid, o.st_gid)       # run with sudo: the service must still be able to read it
+        os.replace(t, p)
+
+    def blocked(self, node): return node in self.lines("blocked")
+
+    def invite(self, node=""):
+        code = secrets.token_hex(16); self.write("invites", self.lines("invites") + [(hashlib.sha256(code.encode()).hexdigest() + " " + node).strip()])
+        return code
+
+    def match(self, node, code, open_):
+        """-> (allowed, the invite line to use up)."""
+        L = [x.split(" ") for x in self.lines("invites")]; h = hashlib.sha256(code.encode()).hexdigest()
+        kept = [x for x in L if len(x) > 1 and x[1] == node]
+        for x in kept or [x for x in L if len(x) == 1]:
+            if hmac.compare_digest(x[0], h): return True, " ".join(x)
+        return open_ and not kept, None
+
+    def use(self, line):
+        if line: self.write("invites", [x for x in self.lines("invites") if x != line])
 
 
 class Feed:
-    def __init__(self, root):
+    def __init__(self, root, open_=False):
+        self.gate, self.open = Gate(root), open_
         self.root, self.lock, self.streams, self.nodes, self.born = root, threading.Lock(), set(), {}, []
         os.makedirs(os.path.join(root, "nodes"), exist_ok=True)
         for node in sorted(os.listdir(os.path.join(root, "nodes"))):
@@ -107,12 +157,18 @@ class Feed:
     def step(s, raw, r, received):
         s.update(head=hashlib.sha256(raw).hexdigest(), seq=r["seq"], first=s["first"] or r["minute"], last=r["minute"], source=r["source"], latest=r, received=received)
 
-    def add(self, node, key, body, now=None):
+    def shown(self):
+        return [n for n in list(self.nodes) if not self.gate.blocked(n)]
+
+    def add(self, node, key, body, now=None, invite=""):
         """-> (status, answer). The answer always says which line we have last, so a node can carry on from there."""
         now = now or time.time(); digest = hashlib.sha256(key.encode()).hexdigest()
         with self.lock:
-            s = self.nodes.get(node)
+            s, used = self.nodes.get(node), None
+            if self.gate.blocked(node): return 403, dict(error="this node is blocked here")
             if s is None:
+                ok, used = self.gate.match(node, invite, self.open)
+                if not ok: return 403, dict(error="a new node needs an invite here")
                 self.born = [t for t in self.born if t > now - 3600]
                 if len(self.nodes) >= MAX_NODES or len(self.born) >= NEW_PER_HOUR: return 503, dict(error="no room for new nodes right now")
                 s = dict(key=digest, head=GENESIS, seq=0, first=None, last=None, source=None, latest=None, received=None)
@@ -137,7 +193,7 @@ class Feed:
                 if node not in self.nodes:
                     os.makedirs(self.path(node), exist_ok=True)
                     with open(self.path(node, "key"), "w") as f: f.write(digest)
-                    self.nodes[node] = s; self.born.append(now)
+                    self.nodes[node] = s; self.born.append(now); self.gate.use(used)
                 day = max([time.strftime("%Y-%m-%d", time.gmtime(r["minute"]))] + self.days(node)[-1:])
                 with open(self.path(node, day + ".jsonl"), "ab") as f:
                     f.write(raw + b"\n"); f.flush(); os.fsync(f.fileno())
@@ -157,6 +213,20 @@ class Feed:
 
 class Server(ThreadingHTTPServer):
     daemon_threads, request_queue_size = True, 128
+
+    def __init__(self, *a):
+        self.room = threading.BoundedSemaphore(MAX_OPEN); super().__init__(*a)
+
+    def process_request(self, request, address):
+        if not self.room.acquire(blocking=False): return self.shutdown_request(request)      # full: hang up
+        try: super().process_request(request, address)
+        except BaseException: self.room.release(); raise
+
+    def process_request_thread(self, request, address):
+        try: super().process_request_thread(request, address)
+        finally: self.room.release()
+
+    def handle_error(self, request, address): pass                                           # the usual message would print the address
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -183,11 +253,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         F, p = self.server.feed, self.path.split("?")[0].rstrip("/")
         if p in ("", "/v1"): return self.reply(200, __doc__.split("\n\n")[1].encode() + b"\n\nData: CC0. Don't use these bits for passwords or keys: they are public.\n", "text/plain; charset=utf-8")
-        if p == "/v1/nodes": return self.reply(200, [F.public(n) for n in list(F.nodes)])
-        if p == "/v1/latest": return self.reply(200, [dict(line=s["latest"], received=s["received"]) for s in list(F.nodes.values()) if s["latest"]])
+        if p == "/v1/nodes": return self.reply(200, [F.public(n) for n in F.shown()])
+        if p == "/v1/latest": return self.reply(200, [dict(line=s["latest"], received=s["received"]) for s in [F.nodes[n] for n in F.shown()] if s["latest"]])
         if p == "/v1/stream": return self.stream(F)
         m = re.fullmatch(r"/v1/nodes/(cn-[0-9a-f]{8})/(latest|days|(\d{4}-\d\d-\d\d)\.jsonl)", p)
-        if not m or m.group(1) not in F.nodes: return self.reply(404, dict(error="not found"))
+        if not m or m.group(1) not in F.shown(): return self.reply(404, dict(error="not found"))
         node, s = m.group(1), F.nodes[m.group(1)]
         if m.group(2) == "latest": return self.reply(200, dict(line=s["latest"], received=s["received"]))
         if m.group(2) == "days": return self.reply(200, F.days(node))
@@ -226,18 +296,29 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(n)
         if not m: return self.reply(404, dict(error="not found"))
         if not re.fullmatch(r"Bearer [0-9a-f]{64}", a): return self.reply(401, dict(error="a node key is needed"))
-        self.reply(*self.server.feed.add(m.group(1), a[7:], body))
+        self.reply(*self.server.feed.add(m.group(1), a[7:], body, invite=self.headers.get("X-Invite", "")[:64]))
 
 
-def serve(root, port, host="127.0.0.1"):
-    s = Server((host, port), Handler); s.feed = Feed(root)
+def serve(root, port, host="127.0.0.1", open_=False):
+    s = Server((host, port), Handler); s.feed = Feed(root, open_)
     return s
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", type=int, default=8787); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--dir", default="feed-data")
-    a = p.parse_args(); s = serve(a.dir, a.port, a.host)
+    p.add_argument("--open", action="store_true", help="let anyone start a node, with no invite")
+    p.add_argument("--invite", nargs="?", const="", metavar="ID"); p.add_argument("--block", metavar="ID"); p.add_argument("--unblock", metavar="ID")
+    a = p.parse_args(); g = Gate(a.dir)
+    for x in (a.invite, a.block, a.unblock):
+        if x and not ID.fullmatch(x): sys.exit("a node id looks like cn-0123abcd")
+    if a.invite is not None or a.block or a.unblock:
+        os.makedirs(a.dir, exist_ok=True)
+        if a.invite is not None: print(g.invite(a.invite))
+        if a.block: g.write("blocked", sorted(set(g.lines("blocked")) | {a.block})); print("blocked " + a.block)
+        if a.unblock: g.write("blocked", [x for x in g.lines("blocked") if x != a.unblock]); print("unblocked " + a.unblock)
+        sys.exit(0)
+    s = serve(a.dir, a.port, a.host, a.open)
     print("feed on http://%s:%d/v1" % (a.host, a.port), flush=True)
     try: s.serve_forever()
     except KeyboardInterrupt: pass

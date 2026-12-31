@@ -1,0 +1,35 @@
+# How guessable is this device's noise?
+
+[Noise to random bits](../README.md) needs one number from you: `g`, the best chance anyone has of guessing the device's next raw bit. This test looks for reasons to say a device is *worse* than hoped. It can rule a device out. **It can never prove one safe**, because someone may know a better way to guess.
+
+## The rules, written before the first recording
+
+**What is recorded.** A short, separate recording made only for this test. It never uses the network's records or their counts.
+
+| Device | Raw bits |
+|---|---|
+| Wi-Fi card | Is the noise reading, a whole number of dBm, odd or even? Read twice a second for 30 minutes, listening only |
+| Covered camera | Is the brightness odd or even, at 192 spots far apart, in every picture? Two minutes at 30 pictures a second. A computer's camera, or a phone's used as one |
+
+**How it is guessed.** [`guess.py`](guess.py) goes through the bits in order and guesses each one before seeing it. It learns only from earlier bits. It has these guessers:
+
+- the commonest bit so far, for the whole device and for each spot
+- what usually followed the last 1 to 12 bits from the same spot
+- the same spot 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25, 30 or 60 pictures ago
+- the spots just before and above it in the same picture, with and without its own last bit
+- how the rest of the picture has changed since the last one
+
+**How it is judged.** Take the best guesser's score over the second half of the recording, then add a margin for luck (the Wilson upper limit at 99.9%, shared between all guessers).
+
+- **Over 0.90: not suitable** with our normal settings.
+- **0.90 or less: not ruled out.** We would then use at least 0.90, never the lower number we measured.
+- **Too few bits** (margin over 0.05): no verdict.
+- A camera that isn't covered, or gives pure black, gets no verdict.
+
+Whatever happens, the result is written here, including "it doesn't work".
+
+## What it can't see
+
+- **Someone else hearing the same noise.** This matters most for Wi-Fi, because nearby devices share it.
+- **A device that makes up its own grain,** as some cameras do. That can look perfect here and still be predictable to someone who knows the recipe.
+- **Other days.** Heat, updates and settings change a device's noise.

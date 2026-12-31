@@ -25,6 +25,8 @@ byte, and the output is written the same way. If the device gives one bit per by
 
 Exit code 0 means done, 1 or 2 means refused, and 3 means the noise looked wrong.
 
+**Which device?** [How guessable is this device's noise?](devices/README.md) has a test for Wi-Fi cards and covered cameras. No results yet.
+
 ## How it works
 
 Each output bit answers: "among these chosen raw bits, is the number of ones odd or even?"

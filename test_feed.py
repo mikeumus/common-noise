@@ -24,7 +24,7 @@ def chain(n, start):
 
 class T(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp(); self.s = feed.serve(self.dir, 0); self.url = "http://127.0.0.1:%d" % self.s.server_address[1]
+        self.dir = tempfile.mkdtemp(); self.s = feed.serve(self.dir, 0, open_=True); self.url = "http://127.0.0.1:%d" % self.s.server_address[1]
         threading.Thread(target=self.s.serve_forever, daemon=True).start(); self.addCleanup(self.s.server_close); self.addCleanup(self.s.shutdown)
         self.m = int(time.time()) // 60 * 60 - 600
 
@@ -51,7 +51,7 @@ class T(unittest.TestCase):
     def test_bad_lines_are_refused(self):
         g, m = feed.GENESIS, self.m; good = json.loads(line(g, 1, m)); wrong = list(good["ones"]); wrong[3] = (wrong[3] + 1) % 200
         for name, x in dict(extra=dict(note="hello"), practice=dict(source="practice"), text=dict(source="hwrng:<script>"), future=dict(minute=m + 7200), count=dict(ones=wrong), control=dict(control=[0] * 60),
-                            place=dict(radio=dict(lat=1)), setup=dict(radio=dict(setup="visit example.com now")), prev=dict(prev="1" * 64), seq=dict(seq=2), raw=dict(raw="x"), nan=dict(radio=dict(noise_dbm=float("nan"))), app=dict(app="hi there")).items():
+                            place=dict(radio=dict(lat=1)), setup=dict(radio=dict(setup="visit example.com now")), prev=dict(prev="1" * 64), seq=dict(seq=2), raw=dict(raw="x"), link=dict(radio=dict(setup="evil.example/x")), words=dict(camera=dict(size="640x480", exposure="auto", refused=dict(visit_my_site=1), raw={})), nan=dict(radio=dict(noise_dbm=float("nan"))), app=dict(app="hi there")).items():
             with self.subTest(name): self.assertIn(self.call("/v1/nodes/" + N, feed.dump(dict(good, **x)))[0], (400, 409))
         for b in (b"not json", b"[]", b"[" * 5000, json.dumps(good).encode(), b"\xff\xfe"): self.assertEqual(self.call("/v1/nodes/" + N, b)[0], 400)
         self.assertEqual(json.loads(self.call("/v1/nodes")[1]), []); self.assertEqual(os.listdir(os.path.join(self.dir, "nodes")), [])
@@ -101,6 +101,58 @@ class T(unittest.TestCase):
 
     def test_plain_http_is_refused_except_locally(self):
         with self.assertRaises(SystemExit): publish.Publisher("http://example.com", N)
+
+    def test_every_kind_of_radio_and_the_camera_are_accepted(self):
+        g = feed.GENESIS
+        for via, setup in (("meshtastic", "US/LONG_FAST"), ("meshtastic", "EU_868/VERY_LONG_SLOW"), ("meshtastic", "US/250/11"), ("meshcore", "910.525/62.5/7"), ("wifi", "5180/80"), ("wifi", "2437"), ("flipper", "915.000/270"), ("meshtastic", None)):
+            r = json.loads(line(g, 1, self.m, radio=dict(noise_dbm=-90, t=self.m, via=via, **({"setup": setup} if setup else {})))); self.assertIsNone(feed.fault(feed.dump(r), r, N, g, 1, time.time()), (via, setup))
+        r = json.loads(line(g, 1, self.m, source="camera:v1", camera=dict(size="720x720", exposure="auto", refused=dict(light=2), raw=dict(odd=.41, again=None)))); self.assertIsNone(feed.fault(feed.dump(r), r, N, g, 1, time.time()))
+
+    def post(self, node, body, key=KEY, invite=""):
+        return self.s.feed.add(node, key, body, invite=invite)
+
+    def test_a_new_node_needs_an_invite_and_a_code_works_once(self):
+        F = self.s.feed; F.open = False; L = chain(2, self.m); other = "cn-ffffffff"
+        self.assertEqual(self.post(N, L[0])[0], 403); self.assertEqual(self.post(N, L[0], invite="0" * 32)[0], 403); self.assertEqual(F.nodes, {})
+        code = F.gate.invite(); self.assertEqual(self.post(N, b"rubbish", invite=code)[0], 400)                # a failed try doesn't use it up
+        self.assertEqual(self.post(N, L[0], invite=code)[0], 200); self.assertEqual(self.post(N, L[1])[0], 200)      # later lines need only the key
+        self.assertEqual(self.post(other, b"{}", invite=code)[0], 403); self.assertNotIn(code, open(os.path.join(self.dir, "invites")).read())
+
+    def test_an_id_kept_for_someone_cannot_be_taken_even_when_open(self):
+        F = self.s.feed; code, loose = F.gate.invite(N), F.gate.invite(); L = chain(1, self.m)
+        self.assertEqual(self.post(N, L[0])[0], 403); self.assertEqual(self.post(N, L[0], invite=loose)[0], 403); self.assertEqual(self.post(N, L[0], invite=code)[0], 200)
+
+    def test_a_blocked_node_vanishes_at_once_and_can_come_back(self):
+        L = chain(2, self.m); self.call("/v1/nodes/" + N, L[0]); g = feed.Gate(self.dir); g.write("blocked", [N])
+        self.assertEqual(self.call("/v1/nodes/" + N, L[1])[0], 403); self.assertEqual(self.call("/v1/nodes/%s/latest" % N)[0], 404); self.assertEqual(self.call("/v1/nodes/%s/days" % N)[0], 404)
+        for p in ("/v1/nodes", "/v1/latest"): self.assertEqual(json.loads(self.call(p)[1]), [])
+        g.write("blocked", []); self.assertEqual(self.call("/v1/nodes/" + N, L[1])[0], 200)
+
+    def test_too_many_connections_are_dropped_and_the_feed_recovers(self):
+        import socket
+        self.s.room = threading.BoundedSemaphore(3); c = [socket.create_connection(self.s.server_address, 5) for _ in range(3)]; time.sleep(.2)
+        with self.assertRaises(OSError): self.call("/v1/nodes")
+        for x in c: x.close()
+        time.sleep(.3); self.assertEqual(self.call("/v1/nodes")[0], 200)
+
+    def test_the_key_never_follows_a_redirect(self):
+        import http.server
+        got = []
+        class A(http.server.BaseHTTPRequestHandler):
+            def log_message(s, *a): pass
+            def do_POST(s): s.rfile.read(int(s.headers["Content-Length"])); s.send_response(302); s.send_header("Location", "http://localhost:%d/x" % s.server.server_port); s.send_header("Content-Length", "0"); s.end_headers()
+            def do_GET(s): got.append(1); s.send_response(200); s.send_header("Content-Length", "2"); s.end_headers(); s.wfile.write(b"{}")
+        h = http.server.HTTPServer(("127.0.0.1", 0), A); threading.Thread(target=h.serve_forever, daemon=True).start(); self.addCleanup(h.server_close); self.addCleanup(h.shutdown); self.node(1)
+        self.assertEqual(publish.Publisher("http://127.0.0.1:%d" % h.server_port, N).post(b"")[0], 302); self.assertEqual(got, [])
+
+    def test_nothing_is_sent_until_you_agree_and_it_asks_once(self):
+        self.node(1); run = lambda *a: publish.main([self.url, "--once", *a])
+        with mock.patch.object(cn, "config", return_value=dict(node=N)), contextlib.redirect_stdout(io.StringIO()) as o, mock.patch.object(publish.sys, "stdin") as i, mock.patch("builtins.input", return_value="no") as ask:
+            i.isatty.return_value = False
+            with self.assertRaises(SystemExit): run()
+            i.isatty.return_value = True; self.assertEqual(run(), 1); self.assertEqual(self.s.feed.nodes, {})
+            ask.return_value = "yes"; self.assertEqual(run(), 0); self.assertEqual(self.s.feed.nodes[N]["seq"], 1); run(); self.assertEqual(ask.call_count, 2)
+        self.assertIn("for good", o.getvalue())
 
 
 if __name__ == "__main__":

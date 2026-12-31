@@ -23,10 +23,13 @@ Sending is optional and has its own program, [`publish.py`](../publish.py). `com
 
 ```sh
 python3 publish.py URL --dry-run    # show the newest line; sends nothing
+python3 publish.py URL --invite CODE    # the first time
 python3 publish.py URL              # keep sending
 ```
 
-**What you send is public for good.** That includes the times your node was running, its random id, the kind of generator and the radio's readings. Your `--area` text isn't sent.
+**What you send is public for good.** That includes every minute your node was running, which can hint at when someone is home. It also includes the node's random id, the kind of generator, the counts, any raw bits you kept and the radio's readings. Your `--area` text isn't sent. The program shows this and asks you to agree before it sends anything.
+
+The feed can't check where a count came from. A node's description of itself is only its word.
 
 ## Run your own
 
@@ -34,7 +37,9 @@ python3 publish.py URL              # keep sending
 python3 feed/server.py --dir ~/common-noise-feed    # this computer only, port 8787
 ```
 
+- **New nodes need an invite.** `python3 feed/server.py --dir DIR --invite` prints a code that works once. Add a node id to keep that id for its owner. To let anyone join, start the server with `--open`.
+- **Block a node** with `--block ID`. It disappears from the feed at once and can't send. `--unblock ID` brings it back.
 - It listens only on its own computer. Put a web server with HTTPS in front before opening it to others.
 - [`common-noise-feed.service`](common-noise-feed.service) runs it on Linux with few permissions.
-- It checks every line before keeping it, accepts no free text, refuses practice data, and stops accepting when the disk runs low.
+- It checks every line before keeping it, accepts no free text (radio settings and camera checks must match a fixed list), refuses practice data, and stops accepting when the disk runs low.
 - It doesn't store anyone's internet address. The web server in front might, so check its settings.
