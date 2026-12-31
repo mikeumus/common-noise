@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>From noise to fair bits: Common Noise</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="A two-minute film, and a small free program, on how to turn uneven noise into bits that are very nearly fair coin flips.">
+<link rel="canonical" href="https://commonnoise.org/noise-to-bits/"><meta property="og:type" content="website"><meta property="og:url" content="https://commonnoise.org/noise-to-bits/"><meta property="og:title" content="From noise to fair bits: Common Noise"><meta property="og:description" content="A two-minute film, and a small free program, on how to turn uneven noise into bits that are very nearly fair coin flips."><meta property="og:image" content="https://commonnoise.org/media/noise-to-fair-bits.jpg"><meta property="og:image:alt" content="A row of noise bits, some picked out by a key, joined by lines to one output bit"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../media/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../media/logo.png">
+<link rel="alternate" type="text/markdown" href="index.md" title="This page as Markdown"><link rel="alternate" type="text/plain" href="../llms.txt" title="Summary for AI readers">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoObject", "name": "From noise to fair bits", "description": "A two-minute film, and a small free program, on how to turn uneven noise into bits that are very nearly fair coin flips.", "thumbnailUrl": "https://commonnoise.org/media/noise-to-fair-bits.jpg", "contentUrl": "https://commonnoise.org/media/noise-to-fair-bits.mp4", "uploadDate": "2026-12-30", "duration": "PT1M48S"}</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../style.css?v=088bf65e"></head><body>
+<nav class="top"><a href="../">Common Noise</a><a href="../#join">Join</a><a href="https://api.commonnoise.org/"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#api"></use></svg>API</a><a href="https://github.com/mikeumus/common-noise"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#github"></use></svg>GitHub</a><a href="https://huggingface.co/common-noise"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#huggingface"></use></svg>Hugging Face</a></nav>
+<main class="page"><h1>From noise to fair bits</h1>
+<p class="lead">Real noise is rarely fair. It can lean towards ones, and one bit can hint at the next. Here’s how to turn it into bits that are very nearly fair coin flips.</p>
+<video class="film" controls playsinline preload="metadata" poster="../media/noise-to-fair-bits.jpg" aria-label="From noise to fair bits, a film of 1 minute 48 seconds, with captions"><source src="../media/noise-to-fair-bits.mp4" type="video/mp4"><track kind="captions" label="English" srclang="en" src="../media/noise-to-fair-bits.vtt" default></video>
+<p>Prefer to read? Here’s the same thing in words.</p>
+<h2>The old trick, and where it breaks</h2>
+<p>If a coin leans but its flips don’t affect each other, take the flips in pairs. Throw away the pairs that match, and keep the first flip of the rest. One then zero is exactly as likely as zero then one, so what’s left is fair. John von Neumann described this trick in 1951.</p>
+<p>Noise with habits breaks it. If one bit affects the next, the two orders may not be equally likely.</p>
+<h2>What we do instead</h2>
+<ol><li>Take a block of noise, and a secret key made of random bits.</li>
+<li>Use the key to pick out about half of the block.</li>
+<li>Count the ones it picked. Odd gives a one, and even gives a zero.</li>
+<li>Slide the key along by one and ask again, until you have enough bits.</li></ol>
+<p>Every answer blends about half of the block, and that’s what washes out the leaning and the habits.</p>
+<h2>How much noise it takes</h2>
+<p>That depends on one number: the best chance anyone has of guessing the next bit, even if they know every bit before it. If it’s 90%, the program turns 2,608 noisy bits into 256 fair ones.</p>
+<p>If that number is right, and the key is random and never reaches the device, even the cleverest test could beat a blind guess by less than one part in a trillion. That covers everything one key is ever used for.</p>
+<h2>What’s proved, and what isn’t</h2>
+<ul><li><b>The main maths is proved.</b> It’s decades old, and is known as the leftover hash lemma. A computer checked our proof of it. We haven’t published the proof files yet.</li>
+<li><b>One extra step is only argued on paper.</b> It covers stopping early when the noise goes wrong.</li>
+<li><b>The program is tested, not proved.</b> It has only been tried on made-up noise, never on a real device.</li></ul>
+<h2>The catch</h2>
+<p>The program can’t measure the guessing number. You have to know it, from how your device works. Feed it a hidden repeating pattern and the output still looks random, but it isn’t. The <a href="https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md">full guide</a> lists what its health checks catch and what they miss.</p>
+<div class="note"><p><b>Don’t use it for passwords, encryption or cryptographic keys</b> unless an expert has reviewed it. And please don’t run it on Common Noise’s recorded counts: they stay sealed until 1 May 2027.</p></div>
+<h2>Try it</h2>
+<p>It’s one Python file with nothing to install, for Mac or Linux. You can <a href="https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/noise_to_bits.py">read it first</a>.</p>
+<ol><li>Download it and see the sizes.<div class="cmd"><pre>mkdir -p ~/noise-to-bits &amp;&amp; cd ~/noise-to-bits
+curl -fLO https://commonnoise.org/noise-to-bits/noise_to_bits.py
+python3 noise_to_bits.py plan --g 0.9</pre><button>Copy</button></div></li>
+<li>Make some uneven practice noise. Here, about four in five bits are ones.<div class="cmd"><pre>python3 -c "import random; open('raw.bin','wb').write(bytes(sum((random.random()&lt;.8)&lt;&lt;i for i in range(8)) for _ in range(20000)))"</pre><button>Copy</button></div></li>
+<li>Make a key, then turn the noise into fair bits.<div class="cmd"><pre>python3 noise_to_bits.py new-key --g 0.9 --key my.key
+python3 noise_to_bits.py run --key my.key --input raw.bin --output fair.bin</pre><button>Copy</button></div></li></ol>
+<p>The practice noise comes from an ordinary computer formula, so what comes out is only for practice too.</p></main>
+<footer><ul class="find" aria-label="Find Common Noise elsewhere"><li><a href="https://github.com/mikeumus/common-noise"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#github"></use></svg>Code on GitHub</a></li><li><a href="https://huggingface.co/common-noise"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#huggingface"></use></svg>Data on Hugging Face</a></li><li><a href="https://api.commonnoise.org/"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#api"></use></svg>Read-only API</a></li><li><a href="../llms.txt"><svg class="ico" aria-hidden="true"><use href="../media/icons.svg#agent"></use></svg>For AI agents</a></li></ul><p>The film’s narrator is a computer voice, Kokoro. An AI agent, Claude, helped make the film, the proof and the program.</p></footer>
+<script src="../logo.js?v=99042a8a"></script><script src="../dots.js?v=9c66ad2d"></script><script>
+for (const b of document.querySelectorAll('.cmd button')) b.onclick = async () => {
+  const was = b.textContent;
+  try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Couldn’t copy. Select the text instead' }
+  setTimeout(() => b.textContent = was, 2200) };
+</script></body></html>

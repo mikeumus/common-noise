@@ -28,6 +28,12 @@ Do random numbers shift when millions of people share a moment? A new network ca
 
 Every minute of hardware noise is stored with a control made from a public formula. Students can see for themselves how often “nothing” looks like something.
 
+[](https://commonnoise.org/noise-to-bits/)
+
+### How uneven noise becomes fair bits
+
+Real noise leans, and it has habits. This two-minute film shows how to get something very close to fair coin flips out of it, and where that can go wrong. There’s a small free program too. [Watch the film or read how it works.](https://commonnoise.org/noise-to-bits/)
+
 ## Join with your node
 
 You need a Raspberry Pi 4 or 5, or another Linux machine with a hardware random generator. A Meshtastic or MeshCore radio on USB or your network adds noise readings. On Linux or macOS, a Wi-Fi card can add them too.

@@ -1,0 +1,85 @@
+WEBVTT
+
+00:00:02.500 --> 00:00:05.553
+You have some real noise, and you want fair coin flips.
+
+00:00:06.053 --> 00:00:09.718
+But real noise is rarely fair. It can lean towards ones.
+
+00:00:10.118 --> 00:00:13.646
+And it can have habits, so one bit gives you a hint about the next.
+
+00:00:14.546 --> 00:00:18.315
+There's an old trick for a coin that leans. Take the flips in pairs.
+
+00:00:18.615 --> 00:00:22.382
+Throw away the pairs that match. From the rest, keep the first flip.
+
+00:00:22.782 --> 00:00:27.633
+One then zero is exactly as likely as zero then one, so what's left is fair.
+
+00:00:28.033 --> 00:00:30.931
+But that only works if the flips don't affect each other.
+
+00:00:31.831 --> 00:00:35.936
+So for noise with habits, we use a secret key, made of random bits.
+
+00:00:36.236 --> 00:00:37.968
+The key picks out some of the noise.
+
+00:00:38.368 --> 00:00:41.331
+Now count the ones it picked. Is that odd, or even?
+
+00:00:41.631 --> 00:00:43.958
+Odd gives a one. Even gives a zero.
+
+00:00:44.658 --> 00:00:49.251
+Slide the key along by one, and ask again. Each slide makes one new bit.
+
+00:00:50.851 --> 00:00:56.038
+Every answer blends about half of the block, and that's what washes out the leaning and the habits.
+
+00:00:56.938 --> 00:01:00.153
+How much noise does it take? That depends on one number:
+
+00:01:00.153 --> 00:01:03.139
+the best chance anyone has of guessing the next bit.
+
+00:01:03.539 --> 00:01:10.170
+If that's ninety percent, two thousand, six hundred and eight noisy bits make two hundred and fifty six fair ones.
+
+00:01:11.070 --> 00:01:12.938
+And they're very nearly perfect.
+
+00:01:12.938 --> 00:01:17.901
+Even the cleverest test could beat a blind guess by less than one part in a trillion.
+
+00:01:18.401 --> 00:01:20.285
+The main maths is decades old.
+
+00:01:20.285 --> 00:01:23.616
+A computer has checked our proof of it, line by line.
+
+00:01:24.516 --> 00:01:28.170
+There's one catch. The program can't measure that guessing number.
+
+00:01:28.170 --> 00:01:30.827
+You have to know it, from how your device works.
+
+00:01:31.227 --> 00:01:35.421
+Feed it a hidden repeating pattern, and the output still looks random.
+
+00:01:35.421 --> 00:01:35.961
+It isn't.
+
+00:01:36.961 --> 00:01:38.053
+So, know your noise.
+
+00:01:38.353 --> 00:01:39.580
+Keep the key secret.
+
+00:01:39.880 --> 00:01:41.470
+And never let the device see it.
+
+00:01:42.270 --> 00:01:45.160
+Common Noise. Fair bits, from an unfair world.

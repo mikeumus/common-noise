@@ -20,6 +20,7 @@ The random counts are sealed by the project's own plan: please don't average, sc
 
 - [Public feed](https://github.com/mikeumus/common-noise/blob/main/feed/README.md): the server code and its API; not open yet
 - [The program](https://commonnoise.org/common_noise.py): one Python file, no dependencies
+- [Noise to fair bits](https://commonnoise.org/noise-to-bits/index.md): how to turn uneven noise into nearly fair bits, with a film and [a one-file Python program](https://commonnoise.org/noise-to-bits/noise_to_bits.py); tried only on made-up noise, not for cryptography, and not to be run on the sealed counts
 - [Data](https://github.com/mikeumus/common-noise-data): every minute from the first node, posted about every five minutes, CC0
 - [API guide](https://api.commonnoise.org/llms.txt) and [OpenAPI 3.1 file](https://api.commonnoise.org/openapi.json): read-only access to the same published data, no key needed; it computes no statistics
 - [Pooled dataset](https://huggingface.co/datasets/common-noise/common-noise): the same data beside quantum numbers, public beacons, space weather and news counts, updated weekly; each source has its own terms
@@ -62,6 +63,12 @@ Do random numbers shift when millions of people share a moment? A new network ca
 ### Real noise for classrooms
 
 Every minute of hardware noise is stored with a control made from a public formula. Students can see for themselves how often “nothing” looks like something.
+
+[](https://commonnoise.org/noise-to-bits/)
+
+### How uneven noise becomes fair bits
+
+Real noise leans, and it has habits. This two-minute film shows how to get something very close to fair coin flips out of it, and where that can go wrong. There’s a small free program too. [Watch the film or read how it works.](https://commonnoise.org/noise-to-bits/)
 
 ## Join with your node
 
@@ -372,6 +379,75 @@ Not affiliated with or endorsed by Meshtastic, MeshCore or any Wi-Fi hardware ma
 
 ---
 
+<!-- Made from https://commonnoise.org/noise-to-bits/ by make_md.py -->
+
+# From noise to fair bits
+
+Real noise is rarely fair. It can lean towards ones, and one bit can hint at the next. Here’s how to turn it into bits that are very nearly fair coin flips.
+
+Prefer to read? Here’s the same thing in words.
+
+## The old trick, and where it breaks
+
+If a coin leans but its flips don’t affect each other, take the flips in pairs. Throw away the pairs that match, and keep the first flip of the rest. One then zero is exactly as likely as zero then one, so what’s left is fair. John von Neumann described this trick in 1951.
+
+Noise with habits breaks it. If one bit affects the next, the two orders may not be equally likely.
+
+## What we do instead
+1. Take a block of noise, and a secret key made of random bits.
+2. Use the key to pick out about half of the block.
+3. Count the ones it picked. Odd gives a one, and even gives a zero.
+4. Slide the key along by one and ask again, until you have enough bits.
+
+Every answer blends about half of the block, and that’s what washes out the leaning and the habits.
+
+## How much noise it takes
+
+That depends on one number: the best chance anyone has of guessing the next bit, even if they know every bit before it. If it’s 90%, the program turns 2,608 noisy bits into 256 fair ones.
+
+If that number is right, and the key is random and never reaches the device, even the cleverest test could beat a blind guess by less than one part in a trillion. That covers everything one key is ever used for.
+
+## What’s proved, and what isn’t
+- **The main maths is proved.** It’s decades old, and is known as the leftover hash lemma. A computer checked our proof of it. We haven’t published the proof files yet.
+- **One extra step is only argued on paper.** It covers stopping early when the noise goes wrong.
+- **The program is tested, not proved.** It has only been tried on made-up noise, never on a real device.
+
+## The catch
+
+The program can’t measure the guessing number. You have to know it, from how your device works. Feed it a hidden repeating pattern and the output still looks random, but it isn’t. The [full guide](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md) lists what its health checks catch and what they miss.
+
+**Don’t use it for passwords, encryption or cryptographic keys** unless an expert has reviewed it. And please don’t run it on Common Noise’s recorded counts: they stay sealed until 1 May 2027.
+
+## Try it
+
+It’s one Python file with nothing to install, for Mac or Linux. You can [read it first](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/noise_to_bits.py).
+1. Download it and see the sizes.
+
+```
+mkdir -p ~/noise-to-bits && cd ~/noise-to-bits
+curl -fLO https://commonnoise.org/noise-to-bits/noise_to_bits.py
+python3 noise_to_bits.py plan --g 0.9
+```
+
+2. Make some uneven practice noise. Here, about four in five bits are ones.
+
+```
+python3 -c "import random; open('raw.bin','wb').write(bytes(sum((random.random()<.8)<<i for i in range(8)) for _ in range(20000)))"
+```
+
+3. Make a key, then turn the noise into fair bits.
+
+```
+python3 noise_to_bits.py new-key --g 0.9 --key my.key
+python3 noise_to_bits.py run --key my.key --input raw.bin --output fair.bin
+```
+
+The practice noise comes from an ordinary computer formula, so what comes out is only for practice too.
+
+The film’s narrator is a computer voice, Kokoro. An AI agent, Claude, helped make the film, the proof and the program.
+
+---
+
 # For AI agents: help someone join Common Noise
 
 You are helping a person run `common_noise.py` on **their** computer. It logs a hardware random generator once a second and, if they want, the noise reading from their own Meshtastic or MeshCore radio, or from a Wi-Fi card on Linux or macOS. With a radio or Wi-Fi card and no generator, it can log the noise alone: see "Radio only" below. It uploads nothing and transmits nothing. If they have a Flipper Zero, follow [its guide](https://github.com/mikeumus/common-noise/blob/main/flipper/README.md) as well as this page. For any other device, look it up in [the device guide](https://github.com/mikeumus/common-noise/blob/main/devices/README.md).
@@ -541,6 +617,7 @@ It stays on your computer, in `~/.common-noise`, about 1 MB a day. `common_noise
 | **Dice nobody owns** | Each node seals a random number, then reveals it; the sum is a draw anyone can check | Design only. It needs a rule for nodes that refuse to reveal. Never use public randomness for passwords or keys |
 | **A fair test of an old question** | Publish the rules first, then look at the data once | [The rules for the first study](https://github.com/mikeumus/common-noise/blob/main/studies/shared-days/README.md) are fixed. Its first day is New Year 2027 |
 | **Real noise for classrooms** | Hardware noise next to a control made from a public formula | Follows from the first nodes |
+| **Fair bits from uneven noise** | A secret key picks bits; odd or even gives the answer. [Film and guide](https://commonnoise.org/noise-to-bits/) | [Program built](https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/README.md), tried only on made-up noise |
 
 ## The old question
 
@@ -717,6 +794,130 @@ python3 feed/server.py --dir ~/common-noise-feed    # this computer only, port 8
 - [`common-noise-feed.service`](https://github.com/mikeumus/common-noise/blob/main/feed/common-noise-feed.service) runs it on Linux with few permissions.
 - It checks every line before keeping it, accepts no free text, refuses practice data, and stops accepting when the disk runs low.
 - It doesn't store anyone's internet address. The web server in front might, so check its settings.
+
+---
+
+# Noise to random bits
+
+A small program that takes noisy bits, which may be lopsided and may depend on each other,
+and squeezes them into fewer bits that are very nearly fair coin flips.
+
+It needs Python 3.8 or later on macOS or Linux, and nothing else.
+
+**[Watch the two-minute film](https://commonnoise.org/noise-to-bits/)** · Licence: MIT
+
+## Try it
+
+```
+python3 noise_to_bits.py plan    --g 0.9                       # show the sizes
+python3 noise_to_bits.py new-key --g 0.9 --key my.key          # make a key
+python3 noise_to_bits.py run --key my.key --input raw.bin --output fair.bin
+```
+
+`g` is the one number you must supply: the best chance anyone has of guessing the next raw
+bit, even knowing every earlier bit and anything else that reaches the device. A perfect coin
+has g = 1/2. With g = 0.9 the program turns 2,608 raw bits into 256 fair ones.
+
+You can also set `--target` (total error, normally 2^-40), `--max-blocks` (normally 1,048,576)
+and `--alarm`. The input is packed bytes. The first bit in time is the top bit of the first
+byte, and the output is written the same way. If the device gives one bit per byte, pack it first.
+
+Exit code 0 means done, 1 or 2 means refused, and 3 means the noise looked wrong.
+
+## How it works
+
+Each output bit answers: "among these chosen raw bits, is the number of ones odd or even?"
+A secret random key does the choosing, and is moved along one place for each output bit.
+
+If your `g` is right, the key is uniform and nothing leaks back to the device, then all the
+output together is within the target of perfectly fair. No test, however clever, can do better
+than that against it, even one that is shown the key afterwards.
+
+This is known mathematics, the *leftover hash lemma* (Impagliazzo, Levin and Luby 1989), not a
+discovery. The maths was checked by computer in the Lean proof assistant (`Hashing.lean`,
+`ShortKey.lean`, `KeyReuse.lean`). Those files aren't published yet, so for now you have to take our word for it. **This Python program was not.** It was only tested.
+
+## What the health checks catch, and what they miss
+
+Two standard checks, in the style of NIST SP 800-90B, watch the raw bits. One looks for a long
+run of equal bits. The other looks for too many of one value. A startup check runs both on some
+bits that are then thrown away.
+
+Below, g was assumed to be 3/4 and the noise was made up. Each kind was run 20 times broken
+from the start and 20 times breaking part-way (`simulate.py`).
+
+| Made-up noise | Stopped? | Was the output bad? |
+| --- | --- | --- |
+| Four kinds that keep the promise: lopsided, sticky, drifting, long memory | No false alarms in 80 runs | No |
+| Stuck at one value | Always, about 580 bits after it broke | Yes. Up to 1 affected block got out |
+| 97% ones | Always, after about 990 bits | Yes. Up to 1 affected block got out |
+| Sticky: repeats 97% of the time | Always, after about 970 bits | Yes. Up to 1 affected block got out |
+| Slow drift from 75% to 100% ones | Always, but up to 74 blocks late | The promise was already gone. This drift was stopped before real harm |
+| g slightly wrong: 77% ones | **Never** | Slightly weaker: the promise falls from 2^-40 to 2^-23 |
+| Alternates 97% of the time | **Never** | **Yes**, badly |
+| 0101 0101 … | **Never** | **Yes**, no randomness at all |
+| A 7-bit pattern, repeated | **Never** | **Yes**, no randomness at all |
+| A signal someone else also receives, plus 3% of its own noise | **Never** | **Yes**, for anyone who has the signal |
+| A signal injected by an attacker | **Never** | **Yes**, for the attacker |
+| A device that can see the key | **Never** | **Yes** |
+| A seeded computer generator posing as noise | **Never** | **Yes**, for anyone who can find the seed |
+
+Why the misses cannot simply be fixed:
+
+- **The checks only see ones and zeros, not where they came from.** A shared signal, an injected
+  signal and a seeded generator can look exactly like good noise. No check of the bits can tell.
+- **They only know two kinds of trouble.** Patterns pass if they have no long runs and a fair
+  mix. More checks would catch these patterns, and others would still get through.
+- **They leave room for good noise.** With g = 3/4, steady lopsidedness usually has to reach
+  about 84% before anything happens. A value of `g` that is a bit too low goes unnoticed.
+- **The output will not warn you.** Hashing makes bad noise look good. In our runs the output of the
+  "97% alternating" noise, which is badly broken, had a normal share of ones.
+
+So passing the checks is not evidence that `g` is right.
+
+**False alarms.** Each decision wrongly stops good noise at most once in 2^40. Over a key's whole
+life that adds up to at most about 1 in 1,200 for g = 3/4, and 1 in 400 for g = 0.9. `plan` shows it.
+
+**If it stops**, nothing is written for the bad block, but earlier blocks are already out. Do not use
+them, because the checks notice late. Look for the cause; do not just retry until it passes.
+The key is retired, and you make a new one.
+
+## The limits
+
+- **`g` is assumed, not measured.** The program will never work out `g` from your file, on
+  purpose. Such a number would look like proof and would not be: the table shows why. It also keeps
+  this tool out of the business of analysing recordings. Take `g` from how the device works, and round it up.
+- **The key must be uniform.** By default it comes from the operating system's generator, which you are
+  then trusting. `--from-file` takes a file of 0s and 1s, for instance from coin flips.
+- **The key must never influence the device, and neither may the published output**, since it
+  depends on the key. Keep the key private and let nothing feed back.
+- **Stop for outside reasons only.** Decide in advance how much to record. Do not choose by looking at the bits.
+- **One key, one block limit.** The program counts blocks in `my.key.record.json` and refuses to go
+  past the limit. Do not copy, edit or restore either file: that defeats the count.
+- **Only tried on made-up noise**, never on a real device.
+- **Not for passwords, encryption or cryptographic keys** without review by an expert.
+
+## One step that is not in Lean
+
+The proved theorem says that `k` blocks are within `k × d` of fair if `2^m × g^n ≤ (2d)²`. It has no
+health checks in it. A stop depends on the raw noise, so it gives a little away about blocks already
+released. The program allows for that by asking for more: `(3k + 2) × 2^m × g^n ≤ (2d)²`, where
+`3k + 2` is the number of ways a key's life can end. That costs about 22 more bits of unpredictability per
+block, out of about 396.
+
+The reason, on paper: fix how the run ends, and the usual proof bounds the error of one block for
+that ending by `½ √(2^m g^n P)`, where `P` is the chance of that ending. Added over all `L` endings, this is at
+most `½ √(L 2^m g^n)`. Swapping blocks for fair ones, last to first, then works as before. "Fair" here means
+fair bits up to the same stopping point. The tests check this exactly for small sizes. It has not been
+proved in Lean.
+
+## Tests
+
+```
+python3 -m unittest test_noise_to_bits     # 31 tests, about a second
+python3 -m unittest test_mutations         # breaks the program 29 ways; every break must be noticed
+python3 simulate.py                        # the table above, about 20 seconds
+```
 
 ---
 

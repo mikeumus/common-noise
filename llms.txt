@@ -20,6 +20,7 @@ The random counts are sealed by the project's own plan: please don't average, sc
 
 - [Public feed](https://github.com/mikeumus/common-noise/blob/main/feed/README.md): the server code and its API; not open yet
 - [The program](https://commonnoise.org/common_noise.py): one Python file, no dependencies
+- [Noise to fair bits](https://commonnoise.org/noise-to-bits/index.md): how to turn uneven noise into nearly fair bits, with a film and [a one-file Python program](https://commonnoise.org/noise-to-bits/noise_to_bits.py); tried only on made-up noise, not for cryptography, and not to be run on the sealed counts
 - [Data](https://github.com/mikeumus/common-noise-data): every minute from the first node, posted about every five minutes, CC0
 - [API guide](https://api.commonnoise.org/llms.txt) and [OpenAPI 3.1 file](https://api.commonnoise.org/openapi.json): read-only access to the same published data, no key needed; it computes no statistics
 - [Pooled dataset](https://huggingface.co/datasets/common-noise/common-noise): the same data beside quantum numbers, public beacons, space weather and news counts, updated weekly; each source has its own terms
