@@ -33,8 +33,13 @@ Whatever happens, the result is written here, including "it doesn't work".
 | Date | Device | Best guesser was right | Verdict |
 |---|---|---|---|
 | 31 December 2026 | Wi-Fi card in one MacBook Pro (Apple M4 Pro), 3,600 readings in 30 minutes | 100% | **Not suitable.** Every reading was the same number, −97 dBm |
+| 31 December 2026 | Covered built-in camera in the same MacBook Pro, 3,600 pictures in two minutes | 99.8% | **Not suitable.** Each spot nearly always stayed as it was in the picture before |
 
-That is one computer in one place. It says the reading macOS gives is useless as a source of random bits here. It doesn't say the air is silent: the signal strength, read the same way just afterwards, did change.
+That is one computer in one place. For Wi-Fi, it says the reading macOS gives is useless as a source of random bits here. It doesn't say the air is silent: the signal strength, read the same way just afterwards, did change.
+
+For the camera, a likely reason is that the Mac smooths dark pictures before any program sees them. We haven't checked that. Another camera, or one that gives untouched pictures, may do better.
+
+A first try at the camera test stopped and kept nothing. We think the recorder's check for light was too strict, and changed it before this recording. The rules above did not change.
 
 ## What it can't see
 
