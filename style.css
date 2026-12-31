@@ -1,5 +1,5 @@
 :root{--g:max(5vw,18px,calc(50vw - 600px));color-scheme:light dark;--bg:#ffe6cf;--ink:#1d0b26;--soft:#5a3a52;--panel:#fff6ec;--glass:#fff6ec;--line:#1d0b2626;--hot:#d92b1f;--cob:#2440ff;--join:#2440ff}
-@supports (color:light-dark(#fff,#000)){:root{--bg:light-dark(#ffe6cf,#1d0b26);--ink:light-dark(#1d0b26,#ffeedd);--soft:light-dark(#5a3a52,#d9b8c0);--panel:light-dark(#fff6ec,#2d1438);--glass:light-dark(#fff6ec,#2d1438a3);--line:light-dark(#1d0b2626,#ffeedd2b);--hot:light-dark(#d92b1f,#ff5a47);--cob:light-dark(#2440ff,#6f82ff);--join:light-dark(#2440ff,#1b2fc4)}}
+@supports (color:light-dark(#fff,#000)){:root{--bg:light-dark(#ffe6cf,#1d0b26);--ink:light-dark(#1d0b26,#ffeedd);--soft:light-dark(#5a3a52,#d9b8c0);--panel:light-dark(#fff6ec,#2d1438);--glass:light-dark(#fff6ec,#2d1438d1);--line:light-dark(#1d0b2626,#ffeedd2b);--hot:light-dark(#d92b1f,#ff5a47);--cob:light-dark(#2440ff,#6f82ff);--join:light-dark(#2440ff,#1b2fc4)}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;scroll-padding-top:20px}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
