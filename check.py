@@ -42,6 +42,8 @@ for p in MD:
 for p in MD + ["index.html", "radio/index.html", "llms.txt"]:
     need("—" not in read(p), "em dash in " + p)
 import subprocess
+for f in subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.split("\n"):
+    need(not f.startswith(".wrangler"), f + " must not be committed")
 r = subprocess.run([sys.executable, "make_md.py", "--check"], capture_output=True, text=True); need(r.returncode == 0, r.stderr.strip())
 for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', read("index.html"), re.S): __import__("json").loads(block)
 print("\n".join(bad) or "all good"); sys.exit(bool(bad))
