@@ -49,7 +49,9 @@ class T(unittest.TestCase):
         size = cam.W * cam.H * 3 // 2; r = random.Random(5)
         def noisy(n): b = bytearray(b"\x14" * size); [b.__setitem__(i, 18 + r.getrandbits(2)) for i in cam.AT]; return bytes(b)
         out = cam.collect(noisy, 300); self.assertEqual((len(out["bits"]), out["pictures"], out["sites"]), (300 * 192, 300, 192))
-        self.assertIn("light", cam.collect(lambda n: b"\xb0" * size, 300)["refused"]); self.assertIn("black", cam.collect(lambda n: b"\x10" * size, 300)["refused"]); self.assertIn("arrived", cam.collect(lambda n: b"", 300)["refused"])
+        spiky = lambda n: noisy(n)[:5000] + b"\xff" + noisy(n)[5001:]; self.assertEqual(cam.collect(spiky, 300)["pictures"], 300)      # one bright dot is noise
+        def leak(n): b = bytearray(noisy(n)); i = cam.AT[100]; b[i - 60:i + 60] = b"\x60" * 120; return bytes(b)
+        self.assertIn("light", cam.collect(leak, 300)["refused"]); self.assertIn("light", cam.collect(lambda n: b"\xb0" * size, 300)["refused"]); self.assertIn("black", cam.collect(lambda n: b"\x10" * size, 300)["refused"]); self.assertIn("arrived", cam.collect(lambda n: b"", 300)["refused"])
 
 
 if __name__ == "__main__": unittest.main()

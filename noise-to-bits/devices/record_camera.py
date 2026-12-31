@@ -28,7 +28,8 @@ def collect(read, frames, skip=30):
         if len(f) < size: break
         y = f[:W * H]
         if k < skip: continue
-        if max(y[::7]) > BRIGHT: return dict(refused="light is getting in. Cover the camera completely")
+        # the average of 80 dots at each spot: one noisy dot is not light
+        if max(sum(y[i - 40:i + 40]) for i in AT) > BRIGHT * 80: return dict(refused="light is getting in. Cover the camera completely")
         s = [y[i] for i in AT]; got += 1; same += s == last; last = s; black += sum(v in (0, 16) for v in s)
         bits += [v & 1 for v in s]
     if got < 300: return dict(refused="only %d pictures arrived" % got)
