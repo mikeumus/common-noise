@@ -112,7 +112,7 @@ One line of JSON a minute, in a file per UTC day:
 | `node`, `seq`, `prev` | Node id, line number, and the SHA-256 of the line before |
 | `minute` | Unix time of the start of the minute |
 | `source` | The generator's driver name, `practice`, or `radio-only` |
-| `clock` | `synced` if systemd reported a network-set clock at the start and end of the minute, otherwise `unknown` |
+| `clock` | `synced` if the computer reported a network-set clock at the start and end of the minute, otherwise `unknown`. Linux is asked through systemd, and a Mac through its kernel. Before 31 December 2026 the program couldn't ask a Mac, so minutes recorded through one always say `unknown` |
 | `ones` | 60 counts of ones in 200 bits; `null` marks a missed second. All `null` in a `radio-only` line |
 | `control` | 60 counts from a public formula that anyone can recompute |
 | `radio` | The latest reading, if a new one arrived: `noise_dbm`, and `channel_pct` and `uptime_s` from Meshtastic. `via` is the radio system (`meshtastic`, `meshcore`, `flipper` or `wifi`) and `setup` is its region and preset, MHz/kHz/spreading factor, or Wi-Fi MHz/width |

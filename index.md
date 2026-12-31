@@ -100,7 +100,7 @@ Read https://commonnoise.org/AGENTS.md and help me join Common Noise with this c
 - read or collect other people’s messages
 - go looking for patterns in the counts
 
-SHA-256 of `common_noise.py`: `528028672e5475299575295d08e8332948867fcca0742ffd024bee1f1c1895f6`
+SHA-256 of `common_noise.py`: `c6157d83ee7c04a8e440a84c931d81bf991ea2788d452eb41143663264046849`
 
 ## Your messages stay out of it
 

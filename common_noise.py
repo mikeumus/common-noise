@@ -33,7 +33,8 @@ STALE = 2048                                  # bytes thrown away first: the chi
 HWRNG = os.environ.get("COMMON_NOISE_HWRNG", "/dev/hwrng")
 RNG_NAME = "/sys/class/misc/hw_random/rng_current"
 NOT_DIRECT = ("tpm-rng", "virtio_rng", "smccc_trng")   # Linux driver names whose numbers are mixed in a security chip or handed over by another system
-CLOCK = os.environ.get("COMMON_NOISE_CLOCK", "/run/systemd/timesync/synchronized")   # systemd makes this file once the clock is set from the network
+SYSTEMD = "/run/systemd/timesync/synchronized"
+CLOCK = os.environ.get("COMMON_NOISE_CLOCK", SYSTEMD)   # systemd makes this file once the clock is set from the network
 ROOT = os.environ.get("COMMON_NOISE_DIR", os.path.join(os.path.expanduser("~"), ".common-noise"))
 GENESIS = "0" * 64
 RADIO_KEEP = {"noiseFloor": "noise_dbm", "channelUtilization": "channel_pct", "uptimeSeconds": "uptime_s"}
@@ -56,8 +57,22 @@ def config():
         return None
 
 
+def mac_clock():
+    """macOS has no such file, so ask the kernel, as Linux's own tools do. True only if it says the clock is set from the network.
+    Its stated uncertainty grows by up to 43 s a day between time checks. Linux gives up at 16 s, about nine hours without a check, and so do we."""
+    import ctypes
+    class Timex(ctypes.Structure):
+        _fields_ = [("modes", ctypes.c_uint)] + [(n, ctypes.c_long) for n in ("offset", "freq", "maxerror", "esterror")] + [("status", ctypes.c_int), ("rest", ctypes.c_long * 24)]
+    try:
+        t = Timex()                           # modes = 0: only read, change nothing
+        state = ctypes.CDLL(None).ntp_adjtime(ctypes.byref(t))
+        return state not in (-1, 5) and not t.status & 0x40 and 0 <= t.maxerror < 16000000    # 5 and 0x40 both mean "not set from the network"
+    except (OSError, AttributeError):
+        return False
+
+
 def clock():
-    return "synced" if os.path.exists(CLOCK) else "unknown"
+    return "synced" if os.path.exists(CLOCK) or (sys.platform == "darwin" and CLOCK == SYSTEMD and mac_clock()) else "unknown"
 
 
 def rng_name():

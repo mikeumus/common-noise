@@ -62,7 +62,7 @@ python3 common_noise.py health --json    # "verdict": "ok"
 ```
 Success is `verdict: ok` and `practice_minutes: 0`. With a radio, `radio_readings` should reach 1 or more after about 16 minutes. If it stays at 0, read the program's own output: it says whether it found the radio.
 
-If `clock` is `unknown`, run `timedatectl` and tell the person whether their clock is synchronised. Counts are only useful if it is.
+If `clock` is `unknown`, run `timedatectl` (on a Mac, `sntp time.apple.com`) and tell the person whether their clock is synchronised. Counts are only useful if it is.
 
 ## Rules
 - **Do not analyse the counts.** No averages, scores, charts or "interesting moments", even if asked casually. Early looks spoil the later test. `health` gives everything needed to run a node. If the person insists, explain this once; it is their data.

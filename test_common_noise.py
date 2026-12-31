@@ -88,6 +88,16 @@ class T(unittest.TestCase):
         self.cli("init"); self.run_minutes(1)
         self.assertEqual({x for x in json.loads(open(self.c.files()[0]).readline())["ones"] if x is not None}, {200})
 
+    def test_a_mac_asks_the_kernel_and_believes_a_no(self):
+        def kernel(state, status, maxerror):
+            def ntp_adjtime(p): t = p._obj; assert t.modes == 0; t.status, t.maxerror = status, maxerror; return state
+            return mock.Mock(ntp_adjtime=ntp_adjtime)
+        self.c.CLOCK = self.c.SYSTEMD
+        with mock.patch.object(self.c.sys, "platform", "darwin"), mock.patch.object(self.c.os.path, "exists", lambda p: False):
+            for reply, want in (((0, 0x2081, 290644), "synced"), ((5, 0x2081, 290644), "unknown"), ((0, 0x2041, 290644), "unknown"), ((-1, 0, 0), "unknown"), ((0, 0x2001, 15000000), "synced"), ((0, 0x2001, 16000000), "unknown")):
+                with mock.patch("ctypes.CDLL", lambda _: kernel(*reply)): self.assertEqual(self.c.clock(), want, reply)
+        with mock.patch.object(self.c.sys, "platform", "linux"), mock.patch.object(self.c.os.path, "exists", lambda p: False): self.assertEqual(self.c.clock(), "unknown")
+
     def test_a_clock_nudged_back_does_not_overwrite_a_count(self):
         self.cli("init"); T = 1_800_000_000; t = iter([T + .2, T + 1, T + 1.1, T + 1.9, T + 1.95, T + 2, T + 59.5, T + 60, T + 60.1, T + 61] + [T + 120] * 9); reads = []
         with mock.patch.object(self.c.time, "time", lambda: next(t)), mock.patch.object(self.c.time, "sleep", lambda s: None), \

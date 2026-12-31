@@ -136,7 +136,7 @@ Read https://commonnoise.org/AGENTS.md and help me join Common Noise with this c
 - read or collect other people’s messages
 - go looking for patterns in the counts
 
-SHA-256 of `common_noise.py`: `528028672e5475299575295d08e8332948867fcca0742ffd024bee1f1c1895f6`
+SHA-256 of `common_noise.py`: `c6157d83ee7c04a8e440a84c931d81bf991ea2788d452eb41143663264046849`
 
 ## Your messages stay out of it
 
@@ -510,7 +510,7 @@ python3 common_noise.py health --json    # "verdict": "ok"
 ```
 Success is `verdict: ok` and `practice_minutes: 0`. With a radio, `radio_readings` should reach 1 or more after about 16 minutes. If it stays at 0, read the program's own output: it says whether it found the radio.
 
-If `clock` is `unknown`, run `timedatectl` and tell the person whether their clock is synchronised. Counts are only useful if it is.
+If `clock` is `unknown`, run `timedatectl` (on a Mac, `sntp time.apple.com`) and tell the person whether their clock is synchronised. Counts are only useful if it is.
 
 ## Rules
 - **Do not analyse the counts.** No averages, scores, charts or "interesting moments", even if asked casually. Early looks spoil the later test. `health` gives everything needed to run a node. If the person insists, explain this once; it is their data.
@@ -639,7 +639,7 @@ One line of JSON a minute, in a file per UTC day:
 | `node`, `seq`, `prev` | Node id, line number, and the SHA-256 of the line before |
 | `minute` | Unix time of the start of the minute |
 | `source` | The generator's driver name, `practice`, or `radio-only` |
-| `clock` | `synced` if systemd reported a network-set clock at the start and end of the minute, otherwise `unknown` |
+| `clock` | `synced` if the computer reported a network-set clock at the start and end of the minute, otherwise `unknown`. Linux is asked through systemd, and a Mac through its kernel. Before 31 December 2026 the program couldn't ask a Mac, so minutes recorded through one always say `unknown` |
 | `ones` | 60 counts of ones in 200 bits; `null` marks a missed second. All `null` in a `radio-only` line |
 | `control` | 60 counts from a public formula that anyone can recompute |
 | `radio` | The latest reading, if a new one arrived: `noise_dbm`, and `channel_pct` and `uptime_s` from Meshtastic. `via` is the radio system (`meshtastic`, `meshcore`, `flipper` or `wifi`) and `setup` is its region and preset, MHz/kHz/spreading factor, or Wi-Fi MHz/width |
@@ -1044,6 +1044,29 @@ We then repeat the test without the marked days, as a check. It can't replace th
 - **The data is public as it's recorded.** Others can look early. We've promised not to, and you'd have to take our word for that.
 - **Two devices are very few.** The old project had dozens, so finding nothing here wouldn't settle its result.
 - After fixing the rules, we learned that [another re-analysis](https://github.com/GautamSharda/gcp-rng-audit) reports no effect at New Year in the old data. We changed nothing.
+
+## What went wrong on the first day
+
+**31 December 2026, written during the first window. We have not looked at any counts.**
+
+The registered analysis uses only minutes whose clock is marked `synced`. Our program could check that on Linux, but not on a Mac. So every minute our Flipper had sent through a Mac, from 27 December on, said `unknown`, and the analysis would have skipped them all. We noticed at 18:30 UTC, six and a half hours into New Year, while checking the records for gaps.
+
+- **The clock itself was right.** Three time servers put it within 0.01 seconds, and its largest correction in the last 12 hours was 0.005 seconds.
+- **The fix.** The program now asks the Mac's own kernel whether the clock is set from the network. We restarted the recorder at 18:43 UTC, and again at 18:48 UTC with a more forgiving limit, because the first one could have failed after a few minutes without internet. Each restart lost about 30 seconds.
+- **What we didn't touch.** The plan, its lists and its analysis code are unchanged. No old minute was relabelled, so the Flipper's minutes before 18:43 UTC won't count.
+- **What it means for New Year.** The plan needs both devices to share half of the 24 hours. About 17 are still possible.
+
+We had tested the analysis on made-up files that always said `synced`, so the test could never have shown this. That was our mistake. [`rehearsal.py`](https://github.com/mikeumus/common-noise/blob/main/studies/shared-days/rehearsal.py) now makes two years of records with realistic faults, including this one, and runs the registered analysis on them unchanged:
+
+| Made-up world | What the study said at the end |
+|---|---|
+| Nothing there, five runs | "no excess" four times, and "raised, not specific" once, by luck |
+| A strong shared signal on the listed days | "our devices agree more on shared days" |
+| The same signal every day | "no reading" |
+
+It also refused to look before May 2027, and with too few days.
+
+**A weak spot this showed.** If both devices drift together every day, because they share a home, the test rarely claims an effect: 2% of simulated runs at most. But a daily swing of only about a quarter of a count in 200, shared by both, would usually end in "no reading". Devices in other places would help.
 
 ## Check the date yourself
 
