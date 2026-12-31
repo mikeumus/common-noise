@@ -47,8 +47,14 @@ Whatever happens, the result is written here, including "it doesn't work".
 |---|---|---|---|
 | 31 December 2026 | Wi-Fi card in one MacBook Pro (Apple M4 Pro), 3,600 readings in 30 minutes | 100% | **Not suitable.** Every reading was the same number, −97 dBm |
 | 31 December 2026 | Covered built-in camera in the same MacBook Pro, 3,600 pictures in two minutes | 99.8% | **Not suitable.** Each spot nearly always stayed as it was in the picture before |
+| 31 December 2026 | Camera and microphone of the same MacBook Pro together, two minutes: the camera | 99.96% | **Not suitable**, again |
+| 31 December 2026 | The same recording: the microphone, 120,000 bits, with the camera in view | 50.3%, or 51.1% with the margin | **Not ruled out.** Seeing the camera didn't help |
 
-That is one computer in one place. For Wi-Fi, it says the reading macOS gives is useless as a source of random bits here. It doesn't say the air is silent: the signal strength, read the same way just afterwards, did change.
+**The mix.** The microphone and the failed camera were hashed together. Counting only the microphone's bits, at 0.90 each, they filled 52 blocks, enough for 13,312 output bits. Those were thrown away. The machinery worked. That says nothing about how good the bits were.
+
+**What the microphone result doesn't say.** These are the last digits of samples the Mac may already have processed. We don't know how much comes from the circuit, how much from sound in the room, and how much from the processing. This was one recording on one computer. Don't use it for anything that matters.
+
+All of this is one computer in one place. For Wi-Fi, it says the reading macOS gives is useless as a source of random bits here. It doesn't say the air is silent: the signal strength, read the same way just afterwards, did change.
 
 For the camera, a likely reason is that the Mac smooths dark pictures before any program sees them. We haven't checked that. Another camera, or one that gives untouched pictures, may do better.
 
