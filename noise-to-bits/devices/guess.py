@@ -46,8 +46,8 @@ def upper(right, n, tests):
     return min(1.0, (p + z * z / 2 / n + z * sqrt(p * (1 - p) / n + z * z / 4 / n / n)) / (1 + z * z / n))
 
 
-def judge(bits, sites=1, across=1):
-    G, n = guessers(bits, sites, across), len(bits); half, best = n // 2, None
+def judge(bits, sites=1, across=1, more=None):
+    G, n = {**guessers(bits, sites, across), **(more or {})}, len(bits); half, best = n // 2, None
     if n < 100: return dict(verdict="too few bits", bits=n)
     for name, look in G.items():
         seen, right = {}, 0
@@ -62,6 +62,53 @@ def judge(bits, sites=1, across=1):
     return dict(verdict=verdict, best_guesser=best[0], guessed_right=round(p, 4), with_margin=round(u, 4), bits=n)
 
 
+def seeing(bits, sites, when, other, other_sites):
+    """Guessers that also see the other device. when[i] is the picture bit i belongs to; other[p] is what the other device gave during picture p."""
+    facts = []
+    for p, x in enumerate(other):
+        old = other[p - 1] if p else []
+        moved = sum(a != b for a, b in zip(x, old)) if other_sites > 1 and p else 0
+        facts.append((sum(x) & 1, tuple(x[-1:]), tuple(x[-4:]), tuple(x[-8:]), moved.bit_length(), sum(x) * 8 // max(1, len(x))))
+    names, out = ("odd or even count", "last bit", "last 4 bits", "last 8 bits", "how much it changed", "share of ones"), {}
+    for shift, word in ((-1, "before"), (0, "during"), (1, "after")):
+        for k, name in enumerate(names):
+            def look(i, shift=shift, k=k):
+                p = when[i] + shift
+                return (facts[p][k], bits[i - sites] if i >= sites else None) if 0 <= p < len(facts) else None
+            out["the other device, just %s: %s" % (word, name)] = look
+    return out
+
+
+def judge_both(r):
+    """The camera and the microphone of one recording, each with the other in view, then the mix if one survives."""
+    cam, mic = ([int(c) for c in r[k]["bits"]] for k in ("camera", "microphone")); n = r["camera"]["sites"]; P = len(cam) // n
+    at = [i * P // len(mic) for i in range(len(mic))]; pictures = [cam[p * n:p * n + n] for p in range(P)]; sound = [[] for _ in range(P)]
+    for p, b in zip(at, mic): sound[p].append(b)
+    out = dict(camera=judge(cam, n, r["camera"]["across"], seeing(cam, n, [i // n for i in range(len(cam))], sound, 1)), microphone=judge(mic, 1, 1, seeing(mic, 1, at, pictures, n)))
+    good = [k for k in ("microphone", "camera") if out[k]["verdict"] == "not ruled out"]
+    out["mix"] = mix(pictures, sound, good[0]) if good else "nothing was mixed: neither device survived"
+    return out
+
+
+def mix(pictures, sound, good, m=256):
+    """Hash both devices together, one picture and its sound at a time. Each block holds enough bits of the good device for total error 2^-40, at 0.90 a bit."""
+    import os, secrets
+    from fractions import Fraction as F
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    import noise_to_bits as nb
+    own, blocks, need = 0 if good == "camera" else 1, 64, 8      # d is 2^-40 shared over at most 64 blocks
+    while not nb.big_enough(need, m, F(9, 10), F(1, 2 ** 40 * blocks), 1): need += 8
+    made, block, have = [], [], 0
+    for pair in zip(pictures, sound):
+        block += pair[0] + pair[1]; have += len(pair[own])
+        if have >= need: made.append(block); block, have = [], 0
+        if len(made) == blocks: break
+    if not made: return "the recording is too short to fill one block"
+    n = max(map(len, made)); key = secrets.randbits(n + m - 1); num = lambda b: int("".join(map(str, b)).ljust(n, "0"), 2)      # short blocks are filled up with zeros, which costs nothing
+    size = sum(len(format(nb.hash_block(key, num(b), m), "0%db" % m)) for b in made)
+    return dict(counted_device=good, blocks=len(made), counted_bits_per_block=need, all_bits_per_block=n, output_bits=size, note="thrown away; a test of the machinery, not of quality")
+
+
 def load(path):
     with open(path) as f: r = json.load(f)
     if r.get("refused"): return r, None
@@ -69,6 +116,8 @@ def load(path):
 
 
 def main():
+    with open(sys.argv[1]) as f: r = json.load(f)
+    if "camera" in r and "microphone" in r: return print(json.dumps(judge_both(r), indent=1))
     r, bits = load(sys.argv[1])
     out = dict(verdict="no verdict: " + r["refused"]) if bits is None else judge(bits, r["sites"], r.get("across", 1))
     if "readings" in r: v = [n for _, n in r["readings"]]; out.update(different_readings=len(set(v)), share_that_repeat_the_last=round(sum(a == b for a, b in zip(v, v[1:])) / (len(v) - 1), 4))

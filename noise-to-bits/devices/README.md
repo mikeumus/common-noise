@@ -29,6 +29,18 @@
 
 Whatever happens, the result is written here, including "it doesn't work".
 
+## Two devices at once
+
+*Added 31 December 2026, before any recording of this kind.*
+
+[Our proof about mixing](../proofs/README.md#mixing-two-devices) says a bad second device can't weaken a good one. It needs one promise: the good device's next bit is hard to guess, even for someone who has seen the earlier bits of **both**. Testing each device alone can't show a problem with that. This test looks for one.
+
+- **Recording.** [`record_both.py`](record_both.py) runs a covered camera and a microphone together for two minutes, with the same bits as above.
+- **Guessing.** Each device is guessed by all the guessers above, plus new ones that also see the other device: its latest bits, how much it just changed, and whether an even or odd number of its bits were ones. We can match the two in time only to about one picture. So the new guessers see the picture (or sound) just before, during and just after. That is more than a real guesser gets.
+- **Verdict.** The same limits, for each device, with everything on the other one in view.
+- **Mixing.** If at least one device is "not ruled out", its bits and the other's are hashed together in time order, the way the proof says. Only the good device's bits are counted, at 0.90 each. The result is thrown away. We report how many fair bits it would make, and that is a test of the machinery, **not evidence that the bits are good**.
+- If neither device survives, nothing is mixed.
+
 ## Results
 
 | Date | Device | Best guesser was right | Verdict |

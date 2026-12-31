@@ -63,5 +63,31 @@ class T(unittest.TestCase):
         coarse = mic.collect(au(lambda i, c: r.randrange(-9, 9) << 16), 12)      # a 16-bit input dressed up as 24 has nothing in its last digit
         self.assertEqual(guess.judge([int(c) for c in coarse["bits"]])["verdict"], "not suitable")
 
+    def both(self, mic_bits, seed=7):      # a camera that hardly changes, like the real one, with a given microphone
+        r = random.Random(seed); c = frames(600, lambda r, t, p: [b ^ (r.random() < .01) for b in p] or [r.getrandbits(1) for _ in range(192)], seed=seed)
+        return dict(camera=dict(sites=192, across=16, bits="".join(map(str, c))), microphone=dict(bits="".join(map(str, mic_bits(r, c)))))
+
+    def test_a_good_microphone_beside_a_bad_camera(self):
+        out = guess.judge_both(self.both(lambda r, c: [r.getrandbits(1) for _ in range(20000)]))
+        self.assertEqual((out["camera"]["verdict"], out["microphone"]["verdict"], out["mix"]["counted_device"]), ("not suitable", "not ruled out", "microphone"))
+        self.assertGreater(out["mix"]["blocks"], 3); self.assertEqual(out["mix"]["output_bits"], 256 * out["mix"]["blocks"]); self.assertGreater(out["mix"]["all_bits_per_block"], out["mix"]["counted_bits_per_block"])
+
+    def test_a_microphone_that_copies_the_camera_looks_fine_alone_but_not_together(self):
+        r = random.Random(8); c = [r.getrandbits(1) for _ in range(6000 * 48)]      # the copy: is the number of ones in the picture odd or even?
+        x = dict(camera=dict(sites=48, across=8, bits="".join(map(str, c))), microphone=dict(bits="".join(str(sum(c[p * 48:p * 48 + 48]) & 1) for p in range(6000))))
+        self.assertEqual(guess.judge([int(b) for b in x["microphone"]["bits"]])["verdict"], "not ruled out"); out = guess.judge_both(x)
+        self.assertEqual(out["microphone"]["verdict"], "not suitable"); self.assertIn("other device", out["microphone"]["best_guesser"])
+
+    def test_two_bad_devices_are_not_mixed(self): self.assertIn("nothing was mixed", guess.judge_both(self.both(lambda r, c: [0] * 20000))["mix"])
+
+    def test_recording_both_at_once_from_made_up_devices(self):
+        import shutil, record_both
+        if not shutil.which("ffmpeg"): self.skipTest("needs ffmpeg")
+        src = lambda v, a: ["-re", "-f", "lavfi", "-i", "%s:s=1280x720:r=30[out0];%s[out1]" % (v, a)]
+        fast = lambda v, a: src(v, a)[1:]      # without -re, as fast as it can
+        out = record_both.record(fast("color=c=0x101010", "anoisesrc=r=48000:a=0.001"), 12); self.assertEqual((out["camera"]["pictures"], len(out["microphone"]["bits"])), (360, 12000))
+        self.assertIn("light", record_both.record(fast("color=c=white", "anoisesrc=r=48000:a=0.001"), 12)["camera"]["refused"])
+        self.assertIn("zero", record_both.record(fast("color=c=0x101010", "anullsrc=r=48000"), 12)["microphone"]["refused"])
+
 
 if __name__ == "__main__": unittest.main()
