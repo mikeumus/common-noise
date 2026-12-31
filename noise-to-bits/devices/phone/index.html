@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Phone noise test (experimental) · Common Noise</title>
+<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Record two minutes of odd-or-even bits from a phone's covered camera and microphone, to see how guessable they are. Nothing is uploaded.">
+<link rel="icon" href="../../../media/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../../../media/logo.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../../../style.css?v=656309c2">
+<style>
+.node{background:var(--panel);border-radius:16px;padding:clamp(16px,4vw,30px);margin-top:28px}#status{min-height:3.1em;margin-top:14px;font-weight:700}
+progress{width:100%;height:14px;margin-top:18px;accent-color:var(--ink)}#go{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+#cam{position:fixed;left:0;bottom:0;width:2px;height:2px;border-radius:0;opacity:.01;pointer-events:none}[hidden]{display:none!important}
+</style><script type="module" src="test.js?v=b466ec9b"></script></head><body>
+<main class="page"><h1>Phone noise test</h1>
+<p class="lead">How guessable is the noise in your phone’s camera and microphone? Two minutes, once, and nothing is uploaded.</p>
+<section class="node" aria-label="Test">
+<ol><li><b>Find a quiet room.</b> Unplug or disconnect headphones.</li><li><b>Cover the rear cameras.</b> Laying the phone on its back on a dark, flat surface usually works.</li><li><b>Press Start,</b> allow the camera and microphone, then don’t touch the phone or talk.</li></ol>
+<div class="btns"><button id="go" disabled>Start</button><button id="save" hidden>Save the file</button></div>
+<progress id="bar" max="1" value="0" aria-label="How much is recorded"></progress>
+<p id="status" role="status">This page needs JavaScript.</p></section>
+<h2>What it keeps</h2>
+<ul><li><b>From the microphone:</b> whether the last digit of about 1,000 samples a second is odd or even. Never the sound.</li>
+<li><b>From the camera:</b> whether the brightness is odd or even at 192 spots in each picture. Never the picture.</li>
+<li><b>About the phone:</b> the picture size, the sound rate and which clean-up settings were on. No name, model or place.</li></ul>
+<p>It all goes into one file, and only you can send it anywhere. If you stop, or light gets in, nothing is kept. Afterwards you can take back the permission in your browser’s settings for this site.</p>
+<h2>What happens next</h2>
+<p>A computer runs <a href="https://github.com/mikeumus/common-noise/blob/main/noise-to-bits/devices/README.md">our guessing test</a> on the file: <code>python3 guess.py phone-noise-test.txt</code>. It can rule a phone out. It can never prove one safe.</p>
+<p>This is separate from the network. The recording never joins its counts or its studies.</p></main>
+<video id="cam" muted playsinline aria-hidden="true"></video></body></html>

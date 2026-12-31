@@ -41,6 +41,17 @@ Whatever happens, the result is written here, including "it doesn't work".
 - **Mixing.** If at least one device is "not ruled out", its bits and the other's are hashed together in time order, the way the proof says. Only the good device's bits are counted, at 0.90 each. The result is thrown away. We report how many fair bits it would make, and that is a test of the machinery, **not evidence that the bits are good**.
 - If neither device survives, nothing is mixed.
 
+## On a phone
+
+*Added 31 December 2026, before any recording on a phone.*
+
+[The phone test page](https://commonnoise.org/noise-to-bits/devices/phone/) records a covered rear camera and the microphone together for two minutes. It uploads nothing. The person saves one file, and `guess.py` judges it by the rules for two devices, with these differences:
+
+- **Microphone.** The last digit of a **16-bit** sample, not a 24-bit one. A phone may rescale the sound before a page gets it, and that arithmetic could make up the finer digits. About 1,000 samples a second. We ask the phone to turn off its clean-up of the sound, and the file says whether it agreed.
+- **Camera.** The green value at the same 192 spots, because a page gets colours, not the camera's own brightness.
+- **Timing.** A page can be late to see a picture, or miss it. So the guessers see the other device up to 5 pictures before and after, not 1.
+- **A pure black camera** gets no verdict, and the microphone is still judged, alone.
+
 ## Results
 
 | Date | Device | Best guesser was right | Verdict |

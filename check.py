@@ -15,7 +15,7 @@ need(not re.search(r"\.ones|\.control|\.raw", read("field.js") + read("live.js")
 need(read("SHA256SUMS") == "".join("%s  %s\n" % (h, f) for f, h in sums.items()), "SHA256SUMS is out of date: run check.py --write")
 need('<code id="sha">%s<' % sums["common_noise.py"] in read("index.html"), "the hash on the page is out of date: run check.py --write")
 # every local link and picture exists
-for p in ("index.html", "evidence/index.html", "radio/index.html", "noise-to-bits/index.html"):
+for p in ("index.html", "evidence/index.html", "radio/index.html", "noise-to-bits/index.html", "noise-to-bits/devices/phone/index.html"):
     for u in re.findall(r'(?:href|src|poster)="([^"]+)"', read(p)):
         u = html.unescape(u)
         if u.startswith(("https://commonnoise.org/", "https://github.com/mikeumus/common-noise/blob/main/")):
@@ -33,13 +33,13 @@ num = lambda s: float(s.replace("−", "-").replace("+", ""))
 table = [(int(n), num(v)) for n, v in re.findall(r'<td class="n">(\d+)</td><td class="n">([−+][\d.]+)</td>', read("evidence/index.html"))]
 need(len(chart) == 7 and chart == table, "chart.js and the evidence table differ: %s / %s" % (chart, table))
 need(sum(n for n, _ in chart[1:]) == 3054, "the six other sets no longer add up to 3,054")
-MD = ["README.md", "SIMILAR-PROJECTS.md", "AGENTS.md", "flipper/README.md", "feed/README.md", "noise-to-bits/README.md", "noise-to-bits/proofs/README.md", "studies/shared-days/README.md"] + sorted(glob.glob("devices/*.md"))
+MD = ["README.md", "SIMILAR-PROJECTS.md", "AGENTS.md", "flipper/README.md", "feed/README.md", "noise-to-bits/README.md", "noise-to-bits/devices/README.md", "noise-to-bits/proofs/README.md", "studies/shared-days/README.md"] + sorted(glob.glob("devices/*.md"))
 for p in MD:
     for u in re.findall(r"\]\(([^)\s]+)\)", read(p)):
         u = u.replace("https://github.com/mikeumus/common-noise/blob/main/", os.path.relpath(".", os.path.dirname(p) or ".") + "/")
         if not re.match(r"[a-z]+:|#", u):
             need(os.path.exists(os.path.normpath(os.path.join(os.path.dirname(p), u.split("#")[0]))), "%s links to %s, which is missing" % (p, u))
-for p in MD + ["index.html", "radio/index.html", "noise-to-bits/index.html", "llms.txt"]:
+for p in MD + ["index.html", "radio/index.html", "noise-to-bits/index.html", "noise-to-bits/devices/phone/index.html", "llms.txt"]:
     need("—" not in read(p), "em dash in " + p)
 import subprocess
 for f in subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.split("\n"):

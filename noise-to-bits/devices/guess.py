@@ -8,6 +8,7 @@ A recording is {"device": name, "sites": n, ...} with "readings" (whole numbers;
 picture, n to a picture, "across" to a row). High scores rule a device out. Low scores prove nothing. Standard library only, Python 3.8+."""
 import json, sys
 from math import sqrt
+from bisect import bisect_right
 from statistics import NormalDist
 LAGS, HISTORY, LIMIT, WIDE = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25, 30, 60), range(1, 13), .90, .05
 
@@ -62,7 +63,7 @@ def judge(bits, sites=1, across=1, more=None):
     return dict(verdict=verdict, best_guesser=best[0], guessed_right=round(p, 4), with_margin=round(u, 4), bits=n)
 
 
-def seeing(bits, sites, when, other, other_sites):
+def seeing(bits, sites, when, other, other_sites, reach=1):
     """Guessers that also see the other device. when[i] is the picture bit i belongs to; other[p] is what the other device gave during picture p."""
     facts = []
     for p, x in enumerate(other):
@@ -70,21 +71,26 @@ def seeing(bits, sites, when, other, other_sites):
         moved = sum(a != b for a, b in zip(x, old)) if other_sites > 1 and p else 0
         facts.append((sum(x) & 1, tuple(x[-1:]), tuple(x[-4:]), tuple(x[-8:]), moved.bit_length(), sum(x) * 8 // max(1, len(x))))
     names, out = ("odd or even count", "last bit", "last 4 bits", "last 8 bits", "how much it changed", "share of ones"), {}
-    for shift, word in ((-1, "before"), (0, "during"), (1, "after")):
+    for shift in range(-reach, reach + 1):
+        word = "just before" if shift == -1 else "just during" if shift == 0 else "just after" if shift == 1 else "%d pictures %s" % (abs(shift), "before" if shift < 0 else "after")
         for k, name in enumerate(names):
             def look(i, shift=shift, k=k):
                 p = when[i] + shift
                 return (facts[p][k], bits[i - sites] if i >= sites else None) if 0 <= p < len(facts) else None
-            out["the other device, just %s: %s" % (word, name)] = look
+            out["the other device, %s: %s" % (word, name)] = look
     return out
 
 
 def judge_both(r):
     """The camera and the microphone of one recording, each with the other in view, then the mix if one survives."""
-    cam, mic = ([int(c) for c in r[k]["bits"]] for k in ("camera", "microphone")); n = r["camera"]["sites"]; P = len(cam) // n
-    at = [i * P // len(mic) for i in range(len(mic))]; pictures = [cam[p * n:p * n + n] for p in range(P)]; sound = [[] for _ in range(P)]
+    mic = [int(c) for c in r["microphone"]["bits"]]
+    if "refused" in r["camera"]: return dict(camera="no verdict: " + r["camera"]["refused"], microphone=judge(mic), mix="nothing was mixed: there was only one device")
+    cam = [int(c) for c in r["camera"]["bits"]]; n = r["camera"]["sites"]; P = len(cam) // n
+    heard = r["camera"].get("sound_before_each")                 # a phone skips pictures, so it notes how much sound came before each one
+    at = [max(0, bisect_right(heard, i) - 1) for i in range(len(mic))] if heard else [i * P // len(mic) for i in range(len(mic))]; reach = 5 if heard else 1
+    pictures = [cam[p * n:p * n + n] for p in range(P)]; sound = [[] for _ in range(P)]
     for p, b in zip(at, mic): sound[p].append(b)
-    out = dict(camera=judge(cam, n, r["camera"]["across"], seeing(cam, n, [i // n for i in range(len(cam))], sound, 1)), microphone=judge(mic, 1, 1, seeing(mic, 1, at, pictures, n)))
+    out = dict(camera=judge(cam, n, r["camera"]["across"], seeing(cam, n, [i // n for i in range(len(cam))], sound, 1, reach)), microphone=judge(mic, 1, 1, seeing(mic, 1, at, pictures, n, reach)))
     good = [k for k in ("microphone", "camera") if out[k]["verdict"] == "not ruled out"]
     out["mix"] = mix(pictures, sound, good[0]) if good else "nothing was mixed: neither device survived"
     return out

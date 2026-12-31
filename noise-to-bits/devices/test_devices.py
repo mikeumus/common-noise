@@ -89,5 +89,19 @@ class T(unittest.TestCase):
         self.assertIn("light", record_both.record(fast("color=c=white", "anoisesrc=r=48000:a=0.001"), 12)["camera"]["refused"])
         self.assertIn("zero", record_both.record(fast("color=c=0x101010", "anullsrc=r=48000"), 12)["microphone"]["refused"])
 
+    def test_a_phone_recording_is_matched_by_the_sound_it_noted(self):
+        r = random.Random(9); P, late = 6000, 4      # the microphone copies the picture from 4 pictures ago, and the pictures come unevenly
+        c = [r.getrandbits(1) for _ in range(P * 48)]; heard = sorted(r.sample(range(1, 12000), P - 1)); heard = [0] + heard
+        odd = [sum(c[p * 48:p * 48 + 48]) & 1 for p in range(P)]; m, p = [], 0
+        for i in range(12000):
+            while p + 1 < P and heard[p + 1] <= i: p += 1
+            m.append(odd[max(0, p - late)])
+        out = guess.judge_both(dict(phone=True, camera=dict(sites=48, across=8, sound_before_each=heard, bits="".join(map(str, c))), microphone=dict(bits="".join(map(str, m)))))
+        self.assertEqual(out["microphone"]["verdict"], "not suitable"); self.assertIn("4 pictures before", out["microphone"]["best_guesser"])
+
+    def test_a_black_phone_camera_still_judges_the_microphone(self):
+        r = random.Random(3); out = guess.judge_both(dict(camera=dict(refused="pure black"), microphone=dict(bits="".join(str(r.getrandbits(1)) for _ in range(20000)))))
+        self.assertIn("no verdict", out["camera"]); self.assertEqual(out["microphone"]["verdict"], "not ruled out"); self.assertIn("nothing was mixed", out["mix"])
+
 
 if __name__ == "__main__": unittest.main()
