@@ -60,12 +60,20 @@ Whatever happens, the result is written here, including "it doesn't work".
 | 31 December 2026 | Covered built-in camera in the same MacBook Pro, 3,600 pictures in two minutes | 99.8% | **Not suitable.** Each spot nearly always stayed as it was in the picture before |
 | 31 December 2026 | Camera and microphone of the same MacBook Pro together, two minutes: the camera | 99.96% | **Not suitable**, again |
 | 31 December 2026 | The same recording: the microphone, 120,000 bits, with the camera in view | 50.3%, or 51.1% with the margin | **Not ruled out.** The room was quiet, but not silent. Seeing the camera didn't help |
+| 1 January 2027 | Covered rear camera of one iPhone 12 Pro, through the phone test page, 3,596 pictures in two minutes, with the microphone in view | 60.7%, or 61.1% with the margin | **Not ruled out.** The best guess was each spot's commonest bit, so at least some spots lean towards odd or even |
+| 1 January 2027 | The same recording: the phone's microphone, 120,000 bits, with the camera in view | 50.4%, or 51.3% with the margin | **Not ruled out.** Seeing the camera helped no more than luck would |
 
 **The mix.** The microphone and the failed camera were hashed together. Counting only the microphone's bits, at 0.90 each, they filled 52 blocks, enough for 13,312 output bits. Those were thrown away. The machinery worked. That says nothing about how good the bits were.
 
+**The phone.** Neither part was ruled out, so if we used either one we would count each bit at 0.90 or more, never at the lower numbers in the table. That is one recording on one phone, and it doesn't make the phone safe to use:
+
+- A web page gets pictures and sound the phone has already processed. We can't tell real electrical noise from grain the phone adds itself. This test can't see the difference.
+- We asked Safari to turn off its clean-up of the sound. It confirmed that for echo. It didn't say either way for noise reduction or automatic volume.
+- The mix, counting only the microphone, filled 52 blocks, as the Mac's did. It was thrown away.
+
 **What the microphone result doesn't say.** These are the last digits of samples the Mac may already have processed. We don't know how much comes from the circuit, how much from sound in the room, and how much from the processing. This was one recording on one computer. Don't use it for anything that matters.
 
-All of this is one computer in one place. For Wi-Fi, it says the reading macOS gives is useless as a source of random bits here. It doesn't say the air is silent: the signal strength, read the same way just afterwards, did change.
+The Mac results are from one computer in one place. For Wi-Fi, they say the reading macOS gives is useless as a source of random bits here. They don't say the air is silent: the signal strength, read the same way just afterwards, did change.
 
 For the camera, a likely reason is that the Mac smooths dark pictures before any program sees them. We haven't checked that. Another camera, or one that gives untouched pictures, may do better.
 
